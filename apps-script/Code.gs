@@ -1003,19 +1003,23 @@ function ownerListsWithTags_() {
   }
   return {ok:true,lists,people:extra.people};
 }
-function refreshOwnerProjection_() {
+// 친구에게 보일 주인 기록 (공개했거나 친구를 태그한 것). only가 있으면 그 기록들만 (그 목록만 읽음)
+function ownerProjection_(only) {
   const ctx=workerRequired_({what:'projectionContext'});
   const published=new Set(ctx.publications.map(p=>JSON.stringify([p.list,p.id]))), records=[];
-  for(const k of Object.keys(LISTS)) {
+  const want=only?new Set(only.map(t=>JSON.stringify([t.list,t.id]))):null;
+  for(const k of only?[...new Set(only.map(t=>t.list))].filter(k=>LISTS[k]):Object.keys(LISTS)) {
     for(const item of listRead_(k)) {
+      if(want && !want.has(JSON.stringify([k,item.id]))) continue;
       const tag=ctx.people.some(name=>tagged_(item,name));
       if (!tag && !published.has(JSON.stringify([k,item.id]))) continue;
       if (!tag) {delete item.with; delete item.quotes; delete item.cost;}
       records.push({list:k,item});
     }
   }
-  workerRequired_({action:'replaceProjection',records});
+  return records;
 }
+function refreshOwnerProjection_() { workerRequired_({action:'replaceProjection',records:ownerProjection_()}); }
 function repairFriendProjection_() {
   if (friendMode_()==='worker') withLock_(()=>refreshOwnerProjection_());
 }
@@ -1034,12 +1038,13 @@ function bridgeWrite_(b, owner) {
   if(b.what || !friendActions_.includes(b.action)) return {ok:false,error:'입력값 오류: 허용되지 않은 동작'};
   if(!owner) return workerCall_(b,false);
   if(['listSave','listDelete','bulk','setPub'].includes(b.action)) {
-    // Hide the old projection before changing originals. A failed rebuild remains private and can be retried.
-    workerRequired_({action:'replaceProjection',records:[]});
+    // 바뀌는 기록만: 먼저 친구에게 보이는 사본에서 빼 두고(실패해도 비공개로 남음) → 원본을 고친 뒤 → 그 기록이 공개·태그면 다시 넣음
+    const ops=b.action==='setPub'?[]:(b.action==='bulk'?b.ops:[b]), touched=b.action==='setPub'?[...new Set(Array.isArray(b.ids)?b.ids:[b.id])].map(id=>({list:b.list,id:String(id)})):ops.map(o=>({list:o.list,id:String((o.item||{}).id||o.id)}));
+    workerRequired_({action:'patchProjection',remove:touched,records:[]});
     if(b.action==='setPub') workerRequired_(b);
-    else for(const op of (b.action==='bulk'?b.ops:[b])) listOp_({role:'owner'},op);
+    else for(const op of ops) listOp_({role:'owner'},op);
     SpreadsheetApp.flush();
-    refreshOwnerProjection_();
+    workerRequired_({action:'patchProjection',remove:[],records:ownerProjection_(touched)});
     return {ok:true,wrote:true};
   }
   if(b.action==='setPassword') return {ok:true,wrote:true,...setPassword_({role:'owner'},b)};

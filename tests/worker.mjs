@@ -168,6 +168,15 @@ try {
   assert.equal((await call({ what: "lists" }, a.tok)).lists.movie.length, 1);
   await call({ action: "replaceProjection", records: [] }, bridge);
   assert.equal((await call({ what: "lists" }, a.tok)).lists.movie.length, 0);
+  // 바뀐 기록만 넣고 빼기 (시트 저장이 빨라지게). 친구는 못 부름
+  const patch = (remove, records) => call({ action: "patchProjection", remove, records }, bridge);
+  await patch([], [{ list: "movie", item: { id: "p1", title: "가짜 공개 영화", with: "가" } }]);
+  assert.deepEqual((await call({ what: "lists" }, a.tok)).lists.movie.map((x) => x.title), ["가짜 공개 영화"]);
+  await patch([{ list: "movie", id: "p1" }], [{ list: "movie", item: { id: "p1", title: "고친 제목", with: "가" } }]);
+  assert.deepEqual((await call({ what: "lists" }, a.tok)).lists.movie.map((x) => x.title), ["고친 제목"]);
+  await patch([{ list: "movie", id: "p1" }], []);
+  assert.equal((await call({ what: "lists" }, a.tok)).lists.movie.length, 0, "removed from friends' view");
+  assert.equal((await request({ action: "patchProjection", remove: [], records: [{ list: "movie", item: { id: "x", title: "y" } }] }, a.tok)).ok, false, "friends cannot patch");
   const search = { what: "movie", q: "가상" };
   assert.equal((await request(search)).ok, false);
   for (const token of [bridge, a.tok]) {

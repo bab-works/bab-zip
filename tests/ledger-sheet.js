@@ -11,7 +11,8 @@ class Sheet {
     return { getValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => s.cell(r + i, c + j))),
       setValues: v => { if (v.length !== nr || v.some(x => x.length !== nc)) throw new Error('크기 다름'); v.forEach((row, i) => row.forEach((x, j) => s.set(r + i, c + j, x))); },
       clearContent: () => { for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) s.set(r + i, c + j, ''); },
-      getValue: () => s.cell(r, c), setValue: x => s.set(r, c, x), getSheet: () => s };
+      getValue: () => s.cell(r, c), setValue: x => s.set(r, c, x), getSheet: () => s,
+      getFormulas: () => Array.from({ length: nr }, () => Array(nc).fill('')) };
   }
   getName() { return this.name; }
   copyTo() { const c = new Sheet(this.name + ' 사본', this.d); return { setName: n => { c.name = n; tabs[n] = c; return c; } }; }
@@ -28,6 +29,8 @@ const tx = new Sheet('거래', [HEAD,
 const tabs = {
   거래: tx,
   카테고리: new Sheet('카테고리', [['대분류', '소분류', '', '대분류', '월 예산', '메모', '', '결제수단', '결제유형'], ['식비', '외식', '', '식비', 300000, '', '', '샘플카드', '카드'], ['수입', '급여', '', '기타', '', '', '', '가짜통장', '현금·계좌']]),
+  '영화 기록': new Sheet('영화 기록', [['번호', '영화 제목', '감독', '관람일', '극장', '평점', '함께한 사람', '후기', 'id', '포스터']]),
+  '독서 기록': { getLastRow() { throw new Error('saving a movie must not read the book list'); } },
   분류규칙: new Sheet('분류규칙', [['키워드', '적용구분', '대분류', '소분류'], ['가나다', '지출', '식비', '외식']]),
   반복: new Sheet('반복', [['id', '내용', '구분', '대분류', '소분류', '결제수단', '금액', '매월(일)', '시작월', '종료월(선택)', '마지막 생성월'], ['r1', '가짜 구독', '지출', '기타', '', '가짜통장', 9900, 1, '2026-01', '', '2026-11']]),
 };
@@ -42,6 +45,8 @@ const reply = b => {
   if (b.action === 'ledgerDeactivate') { server.active = false; return { ok: true }; }
   if (b.what === 'ledgerExport') return b.ver && +b.ver === server.ver ? { ok: true, same: true } : { ok: true, ver: server.ver, active: server.active, rows: server.rows, diary: [{ date: '2026-11-01', mood: '🙂', text: '=가짜 일기' }], meta: { budgets: { 식비: 250000 }, recurring: [{ id: 'r1', content: '가짜 구독', type: '지출', major: '기타', minor: '', pay: '가짜통장', amount: 9900, day: 1, start: '2026-01', end: '', done: '2026-12' }], cards: [{ name: '현대카드', match: '현대', goal: 1 }] } };
   if (b.what === 'me') return { ok: true, role: 'owner', name: '나' };
+  if (b.what === 'projectionContext') return { ok: true, people: ['민지'], publications: [{ list: 'movie', id: 'mv1' }] };
+  if (b.action === 'patchProjection') return { ok: true, wrote: true };
   return { ok: true, items: [{ id: 'from-d1' }], wrote: true, today: 1 };
 };
 const ctx = {
@@ -111,6 +116,15 @@ calls.length = 0; ctx.editedFriendProjection_({ range: tabs.카테고리.getRang
 assert.equal(calls[0].b.action, 'ledgerMeta'); assert.deepEqual(calls[0].b.budgets, { 식비: 250000 }, 'budgets edited in 카테고리 go to the server');
 // 6) 문자: 서버가 켜져 있으면 시트는 문자를 쓰지 않음(서버가 빈 목록) / 매일 반복은 서버가
 props.REC_RUN = ''; ctx.daily(); assert.equal(tabs.반복.cell(2, 11), '2026-12', 'Sheet recurring skipped');
+// 취미 기록 저장: 바뀐 기록만 친구 사본에서 빼고 → 원본 저장 → 공개·태그된 것만 다시 넣음. 다른 목록은 안 읽음 (전엔 전부 읽느라 45초를 넘김)
+calls.length = 0;
+assert.equal(post(T, { action: 'listSave', list: 'movie', item: { id: 'mv1', title: '가짜 공개 영화' } }).ok, true);
+assert.equal(post(T, { action: 'listSave', list: 'movie', item: { id: 'mv2', title: '가짜 비공개 영화' } }).ok, true);
+assert.equal(post(T, { action: 'listSave', list: 'movie', item: { id: 'mv3', title: '가짜 함께 본 영화', with: '민지' } }).ok, true);
+const patches = calls.filter(c => c.b.action === 'patchProjection').map(c => [c.b.remove.map(r => r.id), c.b.records.map(r => r.item.id)]);
+assert.deepEqual(patches, [[['mv1'], []], [[], ['mv1']], [['mv2'], []], [[], []], [['mv3'], []], [[], ['mv3']]]);
+assert.equal(calls.filter(c => c.b.action === 'patchProjection').at(1).b.records[0].item.with, undefined, 'published-only items hide 함께한 사람');
+assert.ok(!calls.some(c => c.b.action === 'replaceProjection'), 'no full rebuild on a single save');
 // 4단계: 주인 비밀번호 찾기는 친구 서버가 시트 연결 비밀값과 함께 부탁할 때만 → 모든 출입증 끊고 새 출입증
 assert.equal(post(undefined, { action: 'ownerReset', proof: 'wrong', password: 'brand-new-pw' }).ok, false);
 assert.equal(post(undefined, { action: 'ownerReset', password: 'brand-new-pw' }).ok, false);

@@ -684,6 +684,15 @@ async function dispatch(env, b, authorization, ip = "") {
     }
     return { people: [me.name, ...people], publications, tags };
   }
+  // 바뀐 기록만 친구에게 보이는 사본에서 빼고(remove) 다시 넣음(records). 전체를 다시 만들면 시트가 모든 목록을 읽느라 저장이 45초를 넘김
+  if (action === "patchProjection") {
+    check(service && Array.isArray(b.remove) && Array.isArray(b.records) && b.remove.length <= 2000 && b.records.length <= 2000);
+    const batch = [];
+    for (const r of b.remove) { check(titles.has(r?.list) && validId(r?.id)); batch.push(sql("DELETE FROM records WHERE person='owner' AND list=? AND id=?", r.list, r.id)); }
+    for (const r of b.records) { check(titles.has(r?.list) && validId(r?.item?.id)); batch.push(sql("INSERT OR REPLACE INTO records(person,list,id,item) VALUES('owner',?,?,?)", r.list, r.item.id, JSON.stringify(r.item))); }
+    if (batch.length) await env.DB.batch(batch);
+    return { wrote: true };
+  }
   if (action === "replaceProjection") {
     check(service && Array.isArray(b.records));
     const batch = [sql("DELETE FROM records WHERE person='owner'")];
