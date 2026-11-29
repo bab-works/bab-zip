@@ -129,7 +129,7 @@ try {
     (await call({ action: "promoteSnapshot" }, bridge)).active,
     true,
   );
-  for (const f of ["migrations/0003_sms.sql", "migrations/0004_sessions.sql", "migrations/0005_ledger.sql", "migrations/0006_email.sql"]) for (const stmt of (await readFile(new URL(f, root), "utf8")).replace(/^--.*$/gm, "").split(";").filter((s) => s.trim())) await db.prepare(stmt).run();
+  for (const f of ["migrations/0003_sms.sql", "migrations/0004_sessions.sql", "migrations/0005_ledger.sql", "migrations/0006_email.sql", "migrations/0007_diary.sql"]) for (const stmt of (await readFile(new URL(f, root), "utf8")).replace(/^--.*$/gm, "").split(";").filter((s) => s.trim())) await db.prepare(stmt).run();
   const invite = (name) => call({ action: "invite", name }, bridge);
   const a = await invite("가"),
     b = await invite("나"),
@@ -457,9 +457,24 @@ try {
     assert.equal((await request(body, wk1)).ok, false, "widget key reads the summary only");
   const wk2 = (await call({ action: "widgetKey" }, ownerT)).key;
   assert.equal((await request({ what: "summary" }, wk1)).ok, false, "a new key ends the old one"); assert.equal((await call({ what: "summary" }, wk2)).ok, true);
+  // 일기: 주인만 쓰고 읽음. 친구·위젯 열쇠·로그아웃한 출입증은 거부, 비우면 지움
+  for (const t of [a.tok, b.tok, wk2, "so.fake", undefined]) {
+    assert.equal((await request({ what: "diary" }, t)).ok, false, "only the owner reads the diary");
+    assert.equal((await request({ action: "diarySave", date: kstDay, mood: "🙂", text: "x" }, t)).ok, false);
+  }
+  await call({ action: "diarySave", date: "2026-11-01", mood: "🙂", text: "가짜 일기 첫날" }, ownerT);
+  await call({ action: "diarySave", date: "2026-11-02", mood: "", text: "둘째 날" }, ownerT);
+  await call({ action: "diarySave", date: "2026-11-01", mood: "😍", text: "고쳐 쓴 첫날" }, ownerT);
+  assert.equal((await request({ action: "diarySave", date: "2026-11-03", mood: "🐶", text: "x" }, ownerT)).ok, false, "mood must be one of the 5");
+  assert.equal((await request({ action: "diarySave", date: "11/03", text: "x" }, ownerT)).ok, false);
+  let dEntries = (await call({ what: "diary" }, ownerT)).entries;
+  assert.deepEqual(dEntries.map((x) => [x.date, x.mood, x.text]), [["2026-11-02", "", "둘째 날"], ["2026-11-01", "😍", "고쳐 쓴 첫날"]]);
+  await call({ action: "diarySave", date: "2026-11-02", mood: "", text: "  " }, ownerT);
+  assert.equal((await call({ what: "diary" }, ownerT)).entries.length, 1, "emptied entry is deleted");
   // 시트 백업: 바뀐 게 없으면 줄을 안 보냄
   const ex = await call({ what: "ledgerExport" }, bridge);
   assert.ok(ex.rows.length >= 5 && ex.rows[0].id === "t1" && ex.rows[0].orig === "원본");
+  assert.deepEqual(ex.diary, [{ date: "2026-11-01", mood: "😍", text: "고쳐 쓴 첫날" }], "diary goes to the Sheet backup too");
   assert.equal((await call({ what: "ledgerExport", ver: ex.ver }, bridge)).same, true);
   assert.equal((await request({ what: "ledgerExport" }, ownerT)).ok, false, "export is for the Sheet only");
   // 되돌리기: 끄면 주인도 못 읽고(시트가 다시 원본), 문자는 다시 시트가 가져감

@@ -308,7 +308,8 @@ async function ledger(env, b, service) {
   if (b.what === "ledgerExport") { // 시트 백업용: 바뀐 게 없으면(ver 같음) 줄은 안 보냄. 앱을 안 열어도 반복·문자가 채워지게 먼저 돌림
     if (m.active) { await runRecurring(env, m); await smsToLedger(env, m); Object.assign(m, await metaAll(env)); }
     if (b.ver && String(b.ver) === String(m.ver)) return { same: true, ver: m.ver };
-    return { ver: m.ver || 0, active: !!m.active, rows: (await sql("SELECT id,date,time,type,major,minor,content,pay,amount,memo,orig,inst FROM ledger_tx ORDER BY seq").all()).results, meta: publicMeta(m), budgetMajors: m.budgetMajors || [] };
+    return { ver: m.ver || 0, active: !!m.active, rows: (await sql("SELECT id,date,time,type,major,minor,content,pay,amount,memo,orig,inst FROM ledger_tx ORDER BY seq").all()).results, meta: publicMeta(m), budgetMajors: m.budgetMajors || [],
+      diary: (await sql("SELECT date,mood,text FROM diary ORDER BY date").all()).results };
   }
   check(m.active, "가계부를 옮기는 중이에요 · 잠시 후 다시 해 주세요");
   // 홈 화면 위젯 열쇠: 요약(what=summary)만 읽을 수 있음. 새로 만들면 예전 열쇠는 바로 끝. 열쇠 원문은 저장 안 함
@@ -467,6 +468,22 @@ async function mailPublic(env, b, ip, now) {
   return { role: "friend", name: a.name, token: await newSession(env, t.person, now) };
 }
 const MAIL_PUBLIC = ["signup", "verifyEmail", "forgot", "resetPassword"];
+// ── 일기 (주인만): 날짜마다 한 편. 기분은 취미 평가와 같은 이모지 5단계 또는 빈칸. 글도 기분도 비우면 지움 ──
+const MOODS = ["", "😫", "😕", "😐", "🙂", "😍"];
+async function diary(env, b) {
+  if (b.action === "diarySave") {
+    const date = String(b.date || ""), mood = String(b.mood || ""), text = String(b.text ?? "").slice(0, 20000);
+    check(/^\d{4}-\d{2}-\d{2}$/.test(date) && MOODS.includes(mood), "입력값 오류");
+    await env.DB.batch([
+      text.trim() || mood
+        ? env.DB.prepare("INSERT INTO diary(date,mood,text,updated) VALUES(?,?,?,?) ON CONFLICT(date) DO UPDATE SET mood=excluded.mood,text=excluded.text,updated=excluded.updated").bind(date, mood, text, Date.now())
+        : env.DB.prepare("DELETE FROM diary WHERE date=?").bind(date),
+      touched(env), // 시트 백업에도
+    ]);
+    return { wrote: true };
+  }
+  return { entries: (await env.DB.prepare("SELECT date,mood,text,updated FROM diary ORDER BY date DESC").all()).results };
+}
 
 async function dispatch(env, b, authorization, ip = "") {
   const sql = (s, ...args) => env.DB.prepare(s).bind(...args);
@@ -586,7 +603,7 @@ async function dispatch(env, b, authorization, ip = "") {
         : null;
   check(me, "로그인이 필요해요");
   // 주인 출입증으로 친구 서버에서 할 수 있는 건 책·영화 검색뿐 (나머지는 시트를 거침)
-  check(service || me.id !== owner || (!action && ["book", "movie", ...LEDGER_READ].includes(b.what)) || LEDGER_WRITE.includes(action), "로그인이 필요해요");
+  check(service || me.id !== owner || (!action && ["book", "movie", "diary", ...LEDGER_READ].includes(b.what)) || LEDGER_WRITE.includes(action) || action === "diarySave", "로그인이 필요해요");
   if (action === "session") { // 예전 접속코드 → 출입증으로 바꾸기
     check(!me.hash && me.id !== owner);
     return { role: "friend", name: me.name, token: await newSession(env, me.id, now) };
@@ -608,6 +625,10 @@ async function dispatch(env, b, authorization, ip = "") {
   if ((!action && LEDGER_READ.includes(b.what)) || b.what === "ledgerExport" || LEDGER_WRITE.includes(action) || LEDGER_SERVICE.includes(action)) {
     check(service || me.id === owner, "가계부는 주인만 볼 수 있어요");
     return ledger(env, b, service);
+  }
+  if ((!action && b.what === "diary") || action === "diarySave") {
+    check(service || me.id === owner, "일기는 주인만 볼 수 있어요");
+    return diary(env, b);
   }
   if (!action && b.what === "movie") return movieSearch(env, b.q);
   if (!action && b.what === "book") return bookSearch(env, b.q);

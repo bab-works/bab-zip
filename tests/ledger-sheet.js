@@ -40,7 +40,7 @@ const reply = b => {
   if (b.action === 'ledgerVerify') { const ids = new Set(server.rows.map(r => r.id)); return { ok: true, count: ids.size, sum: server.rows.reduce((s, r) => s + r.amount, 0) }; }
   if (b.action === 'ledgerActivate') { server.active = true; return { ok: true }; }
   if (b.action === 'ledgerDeactivate') { server.active = false; return { ok: true }; }
-  if (b.what === 'ledgerExport') return b.ver && +b.ver === server.ver ? { ok: true, same: true } : { ok: true, ver: server.ver, active: server.active, rows: server.rows, meta: { budgets: { 식비: 250000 }, recurring: [{ id: 'r1', content: '가짜 구독', type: '지출', major: '기타', minor: '', pay: '가짜통장', amount: 9900, day: 1, start: '2026-01', end: '', done: '2026-12' }], cards: [{ name: '현대카드', match: '현대', goal: 1 }] } };
+  if (b.what === 'ledgerExport') return b.ver && +b.ver === server.ver ? { ok: true, same: true } : { ok: true, ver: server.ver, active: server.active, rows: server.rows, diary: [{ date: '2026-11-01', mood: '🙂', text: '=가짜 일기' }], meta: { budgets: { 식비: 250000 }, recurring: [{ id: 'r1', content: '가짜 구독', type: '지출', major: '기타', minor: '', pay: '가짜통장', amount: 9900, day: 1, start: '2026-01', end: '', done: '2026-12' }], cards: [{ name: '현대카드', match: '현대', goal: 1 }] } };
   if (b.what === 'me') return { ok: true, role: 'owner', name: '나' };
   return { ok: true, items: [{ id: 'from-d1' }], wrote: true, today: 1 };
 };
@@ -98,6 +98,7 @@ server.rows = [{ id: 'k1', date: '2026-11-01', time: '', type: '지출', major: 
 ctx.ledgerTick();
 assert.deepEqual(tx.d[1].slice(0, 6), ['2026-11-01', '', '지출', '=위험', '', '새 줄']); assert.equal(tx.cell(2, 7), '=f', 'formula column untouched');
 assert.deepEqual([tx.cell(3, 8), tx.cell(3, 9), tx.cell(3, 10), tx.cell(3, 11), tx.cell(3, 12), tx.cell(3, 16)], ['', 9, 'm', 'o', 2, 'k2']);
+assert.deepEqual(tabs.일기.d.slice(0, 2), [['날짜', '기분', '일기'], ['2026-11-01', '🙂', '=가짜 일기']], 'diary backed up to its own tab');
 assert.equal(tabs.카테고리.cell(2, 5), 250000); assert.equal(tabs.반복.cell(2, 11), '2026-12'); assert.match(props.CARD_GOALS, /현대카드/);
 assert.ok(calls.some(c => c.b.action === 'ledgerMeta'), 'categories pushed to the server');
 const writes = () => tx.d.map(x => x.join()).join('|'), before = writes(); server.rows = [];

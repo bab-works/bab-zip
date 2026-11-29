@@ -906,6 +906,11 @@ function ledgerBackup_() {
   if (rs.getLastRow() > 1) rs.getRange(2, 1, rs.getLastRow() - 1, REC_HEAD.length).clearContent();
   if (rec.length) rs.getRange(2, 1, rec.length, REC_HEAD.length).setValues(rec);
   if (r.meta.cards.length) p.setProperty('CARD_GOALS', JSON.stringify(r.meta.cards));
+  if (Array.isArray(r.diary)) { // 일기 탭 (주인 시트에만)
+    const ds = tab_('일기', ['날짜', '기분', '일기']);
+    if (ds.getLastRow() > 1) ds.getRange(2, 1, ds.getLastRow() - 1, 3).clearContent();
+    if (r.diary.length) ds.getRange(2, 1, r.diary.length, 3).setValues(r.diary.map(x => [x.date, x.mood, txt_(x.text, 20000)]));
+  }
   p.setProperty('LEDGER_BACKUP_VER', String(r.ver));
   return n;
 }
@@ -1031,6 +1036,7 @@ function doGet(e) {
   }
   const mode=friendMode_(), owner=authOk_(e.parameter.token), what=e.parameter.what;
   const rotated=owner ? renewSession_(e.parameter.token, what==='me') : '';
+  if(owner && what==='diary' && ownerWorker_()) return out_(workerCall_({what:'diary'},true)); // 일기는 서버에만 (앱이 서버로 바로 못 갈 때)
   if(mode==='freeze' && (!owner || ['me','lists','house'].includes(what))) return out_(waitFriends_());
   let me;
   if(mode==='worker') {
@@ -1158,7 +1164,7 @@ function doPost(e) {
 // 저장 작업 (POST 본문, 또는 아이폰에서 POST가 끊길 때 GET ?op=로도 받음). wrote:true = 실제로 처리했다는 표시
 function writeOp_(b) {
   const owner=authOk_(b.token);
-  if(owner && LEDGER_ACTS_.includes(b.action) && ledgerOn_()) { // 가계부가 서버에 있으면 서버에 바로 씀
+  if(owner && ((LEDGER_ACTS_.includes(b.action) && ledgerOn_()) || (b.action==='diarySave' && ownerWorker_()))) { // 가계부(서버로 옮겼으면)·일기는 서버에 바로 씀
     const r=workerCall_(Object.assign({},b),true);
     return out_(r.ok ? Object.assign(r,{wrote:true}) : r);
   }

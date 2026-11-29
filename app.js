@@ -1,5 +1,5 @@
 const $ = s => document.querySelector(s);
-const APP_VERSION = 'gagyebu-v115'; // sw.js의 CACHE와 같아야 함 (tests/version.js가 확인)
+const APP_VERSION = 'gagyebu-v116'; // sw.js의 CACHE와 같아야 함 (tests/version.js가 확인)
 // 터치로 연 창의 자동 포커스와 키보드로 이동한 위치를 구분한다.
 document.addEventListener('pointerdown', () => {
   document.documentElement.classList.add('pointer-focus');
@@ -9,7 +9,7 @@ document.addEventListener('keydown', e => {
 }, true);
 const TYPES = ['지출', '수입', '환불', '이체'];
 const SHOW_MAX = 300; // 내역은 최대 300건만 그림 (검색·필터로 좁히면 됨)
-const accountKeys = ['me', 'lists', 'habits', 'data2', 'pending', 'lockId', 'sec', 'bookGoal', 'splitAcct', 'lastPay', 'payRecent', 'pubDefault', 'habitColors', 'pushSent', 'tmdbRecent'];
+const accountKeys = ['me', 'lists', 'habits', 'data2', 'diary', 'pending', 'lockId', 'sec', 'bookGoal', 'splitAcct', 'lastPay', 'payRecent', 'pubDefault', 'habitColors', 'pushSent', 'tmdbRecent'];
 let accountScope = '';
 const storageKey = k => accountScope && accountKeys.includes(k) ? accountScope + ':' + k : k;
 const store = {
@@ -257,9 +257,10 @@ function toast(t, ms = 3500, undo) {
 const DIRECT_FRIEND_SERVER = true;
 function directFriendUrl(body, qs) {
   // 주인은 책·영화 검색, 그리고 가계부가 서버(D1)로 옮겨졌으면 가계부 읽기도 바로
-  const what = new URLSearchParams(qs).get('what'), ownerSearch = me.role === 'owner' && !body && (['book', 'movie'].includes(what) || (what === 'ledger' && me.ledger === 'd1'));
+  const what = new URLSearchParams(qs).get('what'), ownerDiary = me.role === 'owner' && (body ? body.action === 'diarySave' : what === 'diary');
+  const ownerSearch = ownerDiary || (me.role === 'owner' && !body && (['book', 'movie'].includes(what) || (what === 'ledger' && me.ledger === 'd1')));
   if (!DIRECT_FRIEND_SERVER || cfg.url !== SHEET_URL || me.token !== cfg.token || (me.role !== 'friend' && !ownerSearch)) return '';
-  if (!body && !['me','lists','house','habits','movie','book','ledger'].includes(what)) return '';
+  if (!body && !['me','lists','house','habits','movie','book','ledger','diary'].includes(what)) return '';
   return /^https:\/\/bab-zip-friends\.[a-z0-9-]+\.workers\.dev\/?$/.test(me.workerUrl || '') ? me.workerUrl : '';
 }
 async function api(body, qs = '') {
@@ -976,11 +977,16 @@ $('#searchBtn').addEventListener('click', () => {
 $('#lClose').addEventListener('click', () => { document.body.classList.remove('searching'); $('#lq').value = ''; renderLists(); });
 const endSearch = () => { document.body.classList.remove('searching'); if ($('#q').value) { $('#q').value = ''; $('#q').dispatchEvent(new Event('input')); } };
 $('#sClose').addEventListener('click', endSearch);
-$('#q').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
-$('#lq').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
+const composing = e => e.isComposing || e.keyCode === 229; // 한글 조합 중 (서드파티 키보드는 Enter가 조합을 끝내는 데 쓰임)
+$('#q').addEventListener('keydown', e => { if (e.key === 'Enter' && !composing(e)) e.target.blur(); });
+$('#lq').addEventListener('keydown', e => { if (e.key === 'Enter' && !composing(e)) e.target.blur(); });
 // 아이폰 키보드가 올라오면 아래 고정 바도 키보드 위로
 if (window.visualViewport) {
-  const kb = () => document.documentElement.style.setProperty('--kb', Math.max(0, innerHeight - visualViewport.height - visualViewport.offsetTop) + 'px');
+  const kb = () => {
+    document.documentElement.style.setProperty('--kb', Math.max(0, innerHeight - visualViewport.height - visualViewport.offsetTop) + 'px');
+    const a = document.activeElement; // 키보드 높이가 바뀌면(서드파티 키보드·도구 줄) 쓰고 있는 칸이 가리지 않게
+    if (a && a.closest?.('dialog[open], #v-diary') && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) requestAnimationFrame(() => a.scrollIntoView({ block: 'nearest' }));
+  };
   visualViewport.addEventListener('resize', kb); visualViewport.addEventListener('scroll', kb);
 }
 $('#fReset').addEventListener('click', () => {
@@ -1370,7 +1376,7 @@ $('#homeEdit').addEventListener('click', () => {
 
 // ── BAB:ZIP 섹션: MONEY · 독서 · 방탈출 · 보드게임 ──
 // 사이드 메뉴 묶음: 한 번에 10개를 훑지 않게 성격별로 나눔 (묶음 안 순서는 사용자가 정한 순서)
-const MENU_GROUPS = [['나', ['home', 'money', 'habit']], ['취미 기록', ['book', 'escape', 'board', 'movie', 'play']], ['함께', ['friends', 'notice']]];
+const MENU_GROUPS = [['나', ['home', 'money', 'habit', 'diary']], ['취미 기록', ['book', 'escape', 'board', 'movie', 'play']], ['함께', ['friends', 'notice']]];
 const SECTIONS = {
   home: { title: '오늘', icon: '🏠' }, // 친구(게스트)의 첫 화면 대시보드. 주인도 메뉴에서 볼 수 있음
   money: { title: '가계부', icon: '💰' },
@@ -1380,6 +1386,7 @@ const SECTIONS = {
   movie: { title: '영화', icon: '🎬', tabs: [['movie', '본 영화'], ['movieWant', '위시리스트']] },
   play: { title: '연극·뮤지컬', icon: '🎭', tabs: [['play', '본 공연'], ['playWant', '위시리스트']] },
   habit: { title: '습관', icon: '🔥' },
+  diary: { title: '일기', icon: '📔' }, // 주인만 (친구 메뉴엔 안 보임)
   friends: { title: '친구', icon: '🏡' },
   notice: { title: '공지사항', icon: '📢' }, // 공지 · 홈 화면 추가 방법 · Q&A · 개선 중 · 제보 // 친구 맺기 + 친구 집 놀러 가기
 };
@@ -1624,7 +1631,7 @@ $('#findQ').addEventListener('input', () => {
     } catch (e) { if (current()) $('#findList').innerHTML = `<li class="empty">검색이 안 돼요 · ${esc(e.message)}</li>`; }
   }, cached ? 0 : 250);
 });
-$('#findQ').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
+$('#findQ').addEventListener('keydown', e => { if (e.key === 'Enter' && !composing(e)) e.target.blur(); });
 // 검색 결과는 5개씩 보여 주고 「더 보기」로 다음 5개 (서버는 한 번에 최대 20개를 줌)
 const FIND_PAGE = 5;
 let findShown = FIND_PAGE;
@@ -1758,27 +1765,29 @@ function setSection(k) {
   document.body.classList.remove('searching');
   document.body.classList.toggle('money', k === 'money');
   document.body.classList.toggle('tabbar', k === 'money'); // 탭 바 안에 검색 항목이 있으면 떠 있는 검색 단추는 숨김
-  $('#searchBtn').hidden = k === 'habit';
+  if (k === 'diary' && isFriend()) k = 'home'; // 일기는 주인만
+  $('#searchBtn').hidden = k === 'habit' || k === 'diary';
   if ($('#lq').value) $('#lq').value = '';
   store.set('sec', k);
   $('#appTitle').textContent = SECTIONS[k].title;
-  const money = k === 'money', habit = k === 'habit', home = k === 'home', fr = k === 'friends', nt = k === 'notice';
-  $('#v-dash').hidden = !home; $('#v-friends').hidden = !fr; $('#v-notice').hidden = !nt;
+  const money = k === 'money', habit = k === 'habit', home = k === 'home', fr = k === 'friends', nt = k === 'notice', dy = k === 'diary';
+  $('#v-dash').hidden = !home; $('#v-friends').hidden = !fr; $('#v-notice').hidden = !nt; $('#v-diary').hidden = !dy;
   $('#monthRow').hidden = !money;
   document.querySelector('nav').hidden = !money;
   $('#lNav').hidden = true; // 목록 화면이면 renderLists가 다시 켬
   requestAnimationFrame(() => movePill(document.querySelector('nav')));
-  $('#v-lists').hidden = money || habit || home || fr || nt;
+  $('#v-lists').hidden = money || habit || home || fr || nt || dy;
   $('#v-habit').hidden = !habit;
-  if (!money) replay($('#v-' + (home ? 'dash' : habit ? 'habit' : fr ? 'friends' : nt ? 'notice' : 'lists')), 'enter');
+  if (!money) replay($('#v-' + (home ? 'dash' : habit ? 'habit' : fr ? 'friends' : nt ? 'notice' : dy ? 'diary' : 'lists')), 'enter');
   if (money) show(curView);
   else {
     ['home', 'cal', 'list', 'rec'].forEach(x => { $('#v-' + x).hidden = true; });
     $('#filters').hidden = true;
     setFab((habit && !isFriend()) || home || fr); // 친구는 습관도 ＋로 직접 만듦
     if (nt) { setFab(true); renderNotice(); window.scrollTo(0, 0); return; }
+    if (dy) { setFab(true); dDay = localISO().slice(0, 10); renderDiary(); refreshDiary(); window.scrollTo(0, 0); return; }
     if (fr) { renderSocial(); if (stale('me')) loadMe().then(() => sec === 'friends' && renderSocial()); window.scrollTo(0, 0); return; }
-    if (home) { renderDash(); Promise.all([stale('lists') && refreshLists(), stale('habits') && refreshHabits()]).then(() => sec === 'home' && renderDash()); window.scrollTo(0, 0); return; }
+    if (home) { renderDash(); Promise.all([stale('lists') && refreshLists(), stale('habits') && refreshHabits(), !isFriend() && stale('diary') && refreshDiary()]).then(() => sec === 'home' && renderDash()); window.scrollTo(0, 0); return; }
     if (habit) { renderHabits(); if (stale('habits')) refreshHabits(); window.scrollTo(0, 0); return; }
     curList = SECTIONS[k].tabs[0][0];
     $('#lq').value = '';
@@ -1787,6 +1796,51 @@ function setSection(k) {
     window.scrollTo(0, 0);
   }
 }
+// ── 일기 (주인만): 날짜마다 한 편 · 기분(취미 평가와 같은 이모지) + 글. 친구 서버에 바로 저장, 쓰다 멈추면 1초 뒤 자동 저장 ──
+let diary = store.get('diary', []), dDay = localISO().slice(0, 10), dTimer = 0;
+const diaryOf = d => diary.find(x => x.date === d) || { date: d, mood: '', text: '' };
+const dLabel = iso => { const d = new Date(iso + 'T12:00:00'), t = localISO().slice(0, 10); return `${d.getMonth() + 1}월 ${d.getDate()}일 ${WEEK[d.getDay()]}요일${iso === t ? ' · 오늘' : iso === isoAdd(t, -1) ? ' · 어제' : ''}`; };
+function renderDiary() {
+  const e = diaryOf(dDay), today = localISO().slice(0, 10);
+  $('#dDate').textContent = dLabel(dDay); $('#dNext').disabled = dDay >= today;
+  $('#dMood').innerHTML = RATE.map(([v, n]) => `<button type="button" data-mood="${v}" aria-pressed="${e.mood === v}" aria-label="${esc(n)}"><span>${v}</span></button>`).join('');
+  if (document.activeElement !== $('#dText')) $('#dText').value = e.text;
+  const past = diary.filter(x => x.text.trim() || x.mood).sort((a, b) => b.date.localeCompare(a.date));
+  $('#dList').innerHTML = past.map(x => `<li data-day="${x.date}" aria-current="${x.date === dDay}"><span class="em">${esc(x.mood || '📔')}</span><div><span>${esc(x.text.trim().split('\n')[0].slice(0, 40) || '기분만 남겼어요')}</span><small>${esc(dLabel(x.date))}</small></div></li>`).join('')
+    || '<li class="empty">아직 일기가 없어요 · 위에 오늘 하루를 적어 봐요</li>';
+}
+async function refreshDiary() {
+  if (isFriend() || !cfg.token) return;
+  try { const r = await api(null, '&what=diary'); if (!r.entries) return; loadedAt.diary = Date.now(); if (!pending.some(o => o.action === 'diarySave')) { diary = r.entries; store.set('diary', diary); } if (sec === 'diary') renderDiary(); if (sec === 'home') renderDash(); }
+  catch (e) { $('#dState').textContent = '지금은 지난 일기를 불러오지 못했어요 · 이 기기에 있는 것만 보여요'; }
+}
+function saveDiary(now) {
+  clearTimeout(dTimer);
+  const run = () => {
+    dTimer = 0;
+    const e = diaryOf(dDay), text = $('#dText').value;
+    if (e.text === text && !now) return;
+    const next = { date: dDay, mood: e.mood, text, updated: Date.now() };
+    diary = [...diary.filter(x => x.date !== dDay), next]; store.set('diary', diary);
+    $('#dState').textContent = '저장하는 중…';
+    queue({ action: 'diarySave', date: dDay, mood: next.mood, text }).then(ok => { $('#dState').textContent = ok ? '저장됨' : '인터넷이 연결되면 저장돼요'; });
+    renderDiary();
+  };
+  if (now) run(); else dTimer = setTimeout(run, 1000);
+}
+$('#dText').addEventListener('input', () => { $('#dState').textContent = ''; saveDiary(); });
+$('#dText').addEventListener('blur', () => { if (dTimer) saveDiary(true); });
+$('#dMood').addEventListener('click', e => {
+  const v = e.target.closest('[data-mood]')?.dataset.mood; if (v == null) return;
+  const cur = diaryOf(dDay);
+  diary = [...diary.filter(x => x.date !== dDay), { ...cur, text: $('#dText').value, mood: cur.mood === v ? '' : v }]; store.set('diary', diary); // 같은 기분을 다시 누르면 지움
+  saveDiary(true);
+});
+const dGo = d => { if (dTimer) saveDiary(true); dDay = d; $('#dText').value = diaryOf(d).text; $('#dState').textContent = ''; renderDiary(); };
+$('#dPrev').addEventListener('click', () => dGo(isoAdd(dDay, -1)));
+$('#dNext').addEventListener('click', () => { if (dDay < localISO().slice(0, 10)) dGo(isoAdd(dDay, 1)); });
+$('#dList').addEventListener('click', e => { const d = e.target.closest('[data-day]')?.dataset.day; if (d) { dGo(d); window.scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' }); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden && dTimer) saveDiary(true); }); // 앱을 내리면 바로 저장
 // ── 습관: 틱틱과 실시간 연동 (시트의 Apps Script가 중계) ──
 // 습관 화면엔 절주·운동만 (틱틱의 다른 습관은 불러와도 안 보임)
 const MY_HABITS = h => /^(절주|운동)/.test(h.name);
@@ -1939,6 +1993,14 @@ function renderDash() {
   const due = habits.filter(x => dueOn(x, today)), done = due.filter(x => x.done.includes(st)).length, pct = due.length ? done / due.length : 0, C = 2 * Math.PI * 34;
   $('#dashHabit').innerHTML = `<button type="button" class="dash-ring" data-go="habit" aria-label="오늘 습관 ${done}/${due.length}"><svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="34" class="tr"/><circle cx="40" cy="40" r="34" class="pg" stroke-dasharray="${(pct * C).toFixed(1)} ${C.toFixed(1)}"/></svg><b>${done}<small>/${due.length}</small></b></button>
     <div><h2>오늘 습관</h2><div class="dash-chips">${due.map(x => `<button type="button" class="small" data-hab="${esc(x.id)}" aria-pressed="${x.done.includes(st)}" style="--c:${esc(hColor(x))}">${esc(hIcon(x))} ${esc(x.name)}</button>`).join('') || '<span class="hint">＋ 습관에서 오늘 할 습관을 만들어요</span>'}</div></div>`;
+  // 오늘의 일기 (주인만)
+  $('#dashDiary').hidden = isFriend() || !cfg.token;
+  if (!$('#dashDiary').hidden) {
+    const e = diaryOf(today);
+    $('#dashDiary').innerHTML = `<h2>오늘의 일기</h2><button type="button" class="dash-diary" data-go="diary">${e.text.trim() || e.mood
+      ? `<b>${esc(e.mood || '📔')} ${esc(e.text.trim().split('\n')[0].slice(0, 40) || '기분만 남겼어요')}</b><p>${esc(e.text.trim().split('\n').slice(1).join(' '))}</p>`
+      : '<span class="hint">오늘 하루는 어땠나요? 눌러서 적어 봐요</span>'}</button>`;
+  }
   // 읽는 책 + 올해 목표
   const reading = L('book').filter(i => i.status === '읽는중' && !i.shared).slice(-1)[0], y = today.slice(0, 4), goal = +store.get('bookGoal', {})[y] || 0;
   const read = L('book').filter(i => i.status === '완독' && i.year === y + '년' && !i.shared).length;
@@ -2004,7 +2066,7 @@ $('#hdDelete').addEventListener('click', async () => {
   queue({ action: 'habitDelete', habitId: h.id });
 });
 // 메뉴 순서: 저장된 순서 + 새로 생긴 섹션은 뒤에
-const menuOrder = () => { const o = store.get('menuOrder', []).filter(k => SECTIONS[k]); return [...o, ...Object.keys(SECTIONS).filter(k => !o.includes(k))].filter(k => !(k === 'money' && isFriend())); };
+const menuOrder = () => { const o = store.get('menuOrder', []).filter(k => SECTIONS[k]); return [...o, ...Object.keys(SECTIONS).filter(k => !o.includes(k))].filter(k => !(['money', 'diary'].includes(k) && isFriend())); };
 // 시트에 「나는 누구?」를 물어 역할·이름·태그할 사람 목록을 받음. 친구면 가계부를 숨기고 독서로
 async function loadMe() {
   if (!cfg.token) return;
