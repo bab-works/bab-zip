@@ -153,6 +153,16 @@ assert.equal(post(MJ,{action:'promoteSnapshot'}).ok,false);
 post(OWNER,{action:'invite',name:'가짜'});
 assert.equal(forwarded.at(-1).body.token,undefined);
 assert.ok(forwarded.at(-1).headers.Authorization);
+// 분류 열(영화 구분·장르, 방탈출 장르, 보드게임 분류)은 처음 저장할 때 탭 오른쪽 끝에 생기고, 기존 열은 그대로
+{
+  const before = tabs['영화 기록'].d[0].slice();
+  ctx.listSave_('movie', { id: 'mv1', title: '가짜 영화', mtype: '시리즈', genre: 'SF' });
+  assert.deepEqual(tabs['영화 기록'].d[0], [...before, '구분', '장르']);
+  const mr = ctx.listRead_('movie').find(x => x.id === 'mv1'); assert.deepEqual([mr.title, mr.mtype, mr.genre], ['가짜 영화', '시리즈', 'SF']);
+  ctx.listSave_('escape', { id: 'es1', theme: '가짜 테마', genre: '공포' }); assert.equal(ctx.listRead_('escape').find(x => x.id === 'es1').genre, '공포');
+  ctx.listSave_('board', { id: 'bd1', name: '가짜 보드게임', kind: '보드게임', genre: '머더미스터리' }); assert.equal(ctx.listRead_('board').find(x => x.id === 'bd1').genre, '머더미스터리');
+  ctx.listSave_('movie', { id: 'mv2', title: '분류 없음' }); assert.equal(tabs['영화 기록'].d[0].filter(x => x === '장르').length, 1, 'column made once');
+}
 // 주인 출입증(세션): 로그인 → so.…, 쓸 때마다 30일 연장, 30일 넘게 안 쓰면 끝, 7일 넘으면 새것으로, 로그아웃·모든 기기·비밀번호 변경은 즉시 끝
 {
   const H = t => require('crypto').createHash('sha256').update(t).digest('hex'), S = () => JSON.parse(props.SESSIONS || '{}');

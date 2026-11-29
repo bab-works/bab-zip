@@ -55,13 +55,14 @@ const mf = new Miniflare({
     assert.equal(request.headers.get("Authorization"), "Bearer " + first);
     return Response.json({
       results: [
-        { media_type: "tv", name: "가상 시리즈", first_air_date: "2021-02-01" },
+        { media_type: "tv", name: "가상 시리즈", first_air_date: "2021-02-01", genre_ids: [10765, 18] },
         { media_type: "person", name: "인물" },
         {
           media_type: "movie",
           title: "가상 영화",
           release_date: "2024-03-01",
           poster_path: "/poster.jpg",
+          genre_ids: [99999, 27, 53],
         },
       ],
     });
@@ -173,10 +174,10 @@ try {
     const result = await call(search, token);
     assert.equal(result.source, "tmdb");
     assert.deepEqual(
-      result.movies.map((x) => [x.type, x.year]),
+      result.movies.map((x) => [x.type, x.year, x.genre]),
       [
-        ["영화", "2024"],
-        ["시리즈", "2021"],
+        ["영화", "2024", "공포"], // 모르는 장르 번호는 건너뜀
+        ["시리즈", "2021", "SF"],
       ],
     );
     assert.equal(

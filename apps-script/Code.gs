@@ -621,17 +621,18 @@ const LISTS = {
     title: ['책 제목'], author: ['저자'], kind: ['구분'], memo: ['메모'], image: ['표지'] } },
   escape: { tab: '방탈출 기록', head: 3, key: 'theme', idHead: 'id', f: {
     date: ['방문일', 'date'], theme: ['테마'], image: ['포스터'], shop: ['매장'], area: ['지역'], result: ['결과'], people: ['인원', 'num'],
-    hints: ['힌트 수', 'num'], left: ['남은 시간(분)', 'num'], cost: ['비용(원)', 'num'], rating: ['평점(1~5)'], with: ['함께한 사람'], review: ['후기'] } },
+    hints: ['힌트 수', 'num'], left: ['남은 시간(분)', 'num'], cost: ['비용(원)', 'num'], rating: ['평점(1~5)'], with: ['함께한 사람'], review: ['후기'], genre: ['장르'] }, auto: ['genre'] },
   board: { tab: '보드게임 기록', head: 1, key: 'name', idHead: '기록 ID', f: {
-    date: ['날짜', 'date'], kind: ['종류'], name: ['테마·보드게임'], place: ['장소'], with: ['함께한 사람'], review: ['후기'], rating: ['평점'], image: ['이미지'] } },
+    date: ['날짜', 'date'], kind: ['종류'], name: ['테마·보드게임'], place: ['장소'], with: ['함께한 사람'], review: ['후기'], rating: ['평점'], image: ['이미지'], genre: ['분류'] }, auto: ['genre'] },
   movie: { tab: '영화 기록', head: 1, key: 'title', idHead: 'id', no: '번호', f: {
-    title: ['영화 제목'], director: ['감독'], date: ['관람일', 'date'], place: ['극장'], rating: ['평점'], with: ['함께한 사람'], review: ['후기'], image: ['포스터'] } },
+    title: ['영화 제목'], director: ['감독'], date: ['관람일', 'date'], place: ['극장'], rating: ['평점'], with: ['함께한 사람'], review: ['후기'], image: ['포스터'],
+    mtype: ['구분'], genre: ['장르'] }, auto: ['mtype', 'genre'] },
   play: { tab: '연극·뮤지컬 기록', head: 1, key: 'title', idHead: 'id', no: '번호', f: {
     title: ['작품명'], kind: ['종류'], date: ['관람일', 'date'], place: ['극장'], cast: ['출연'], rating: ['평점'], with: ['함께한 사람'], review: ['후기'], image: ['포스터'] } },
   // 보고 싶어요: 탭이 없으면 처음 저장할 때 만듦
-  escapeWant: { tab: '가고 싶은 방탈출', head: 1, key: 'theme', idHead: 'id', create: ['테마', '매장', '지역', '메모', '포스터', 'id'], f: { theme: ['테마'], shop: ['매장'], area: ['지역'], memo: ['메모'], image: ['포스터'] } },
-  boardWant: { tab: '해 보고 싶은 보드게임', head: 1, key: 'name', idHead: 'id', create: ['보드게임', '메모', '이미지', 'id'], f: { name: ['보드게임'], memo: ['메모'], image: ['이미지'] } },
-  movieWant: { tab: '보고 싶은 영화', head: 1, key: 'title', idHead: 'id', create: ['제목', '메모', '포스터', 'id'], f: { title: ['제목'], memo: ['메모'], image: ['포스터'] } },
+  escapeWant: { tab: '가고 싶은 방탈출', head: 1, key: 'theme', idHead: 'id', create: ['테마', '매장', '지역', '메모', '포스터', 'id'], f: { theme: ['테마'], shop: ['매장'], area: ['지역'], memo: ['메모'], image: ['포스터'], genre: ['장르'] }, auto: ['genre'] },
+  boardWant: { tab: '해 보고 싶은 보드게임', head: 1, key: 'name', idHead: 'id', create: ['보드게임', '메모', '이미지', 'id'], f: { name: ['보드게임'], memo: ['메모'], image: ['이미지'], genre: ['분류'] }, auto: ['genre'] },
+  movieWant: { tab: '보고 싶은 영화', head: 1, key: 'title', idHead: 'id', create: ['제목', '메모', '포스터', 'id'], f: { title: ['제목'], memo: ['메모'], image: ['포스터'], mtype: ['구분'], genre: ['장르'] }, auto: ['mtype', 'genre'] },
   playWant: { tab: '보고 싶은 공연', head: 1, key: 'title', idHead: 'id', create: ['제목', '종류', '메모', '포스터', 'id'], f: { title: ['제목'], kind: ['종류'], memo: ['메모'], image: ['포스터'] } },
 };
 // 제목 줄에서 각 필드의 열 번호를 찾음 (없으면 0)

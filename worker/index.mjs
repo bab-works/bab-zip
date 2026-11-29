@@ -61,6 +61,10 @@ const friendsQuery = `SELECT a.id,a.name,coalesce(h.icon,'') icon,coalesce(h.int
  WHERE a.id<>?1 AND (a.id='owner' OR ?1='owner' OR EXISTS
  (SELECT 1 FROM relations r WHERE r.accepted AND ((r.sender=?1 AND r.recipient=a.id) OR (r.recipient=?1 AND r.sender=a.id))))`;
 
+// TMDB 장르 번호 → 앱 장르 (영화·시리즈 공통, 앱 MOVIE_GENRES와 같은 이름). 맨 앞 장르 하나만
+const TMDB_GENRE = { 28: "액션", 12: "모험", 16: "애니메이션", 35: "코미디", 80: "범죄", 99: "다큐멘터리", 18: "드라마", 10751: "가족", 14: "판타지", 36: "역사",
+  27: "공포", 10402: "음악", 9648: "미스터리", 10749: "로맨스", 878: "SF", 10770: "드라마", 53: "스릴러", 10752: "전쟁", 37: "서부",
+  10759: "액션", 10762: "가족", 10763: "다큐멘터리", 10764: "리얼리티", 10765: "SF", 10766: "드라마", 10767: "리얼리티", 10768: "전쟁" };
 async function movieSearch(env, query) {
   const url = new URL("https://api.themoviedb.org/3/search/multi");
   const q = clip(query, 80).trim();
@@ -105,6 +109,7 @@ async function movieSearch(env, query) {
     .map((r) => ({
       title: r.title || r.name,
       type: r.media_type === "movie" ? "영화" : "시리즈",
+      genre: (r.genre_ids || []).map((g) => TMDB_GENRE[g]).find(Boolean) || "",
       year: (r.release_date || r.first_air_date || "").slice(0, 4),
       image: /^\/[a-zA-Z0-9_-]+\.(jpg|png|webp)$/.test(r.poster_path)
         ? "https://image.tmdb.org/t/p/w185" + r.poster_path

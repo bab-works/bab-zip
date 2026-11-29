@@ -66,6 +66,8 @@ http.createServer((q, r) => { const f = path.join(__dirname, '..', q.url.split('
   const up = posts.filter(o => o.action === 'setPub').at(-1); assert.deepEqual([up.on, up.ids.length], [false, 2]);
   assert.equal(await p.isVisible('#selBar'), false, 'leaves select mode after action');
   await p.click('#lSelect'); await p.click('#lList li:has-text("사라진 목격자")'); await p.click('[data-act=state]');
+  await p.waitForSelector('#pickSheet[open]'); assert.match(await p.textContent('#pickList'), /장르/, 'genre can be changed in bulk too');
+  await p.click('#pickList button:has-text("결과")'); await p.waitForTimeout(400);
   await p.waitForSelector('#pickSheet[open]'); await p.click('#pickList button:has-text("성공")'); await p.waitForTimeout(400);
   const bk = posts.filter(o => o.action === 'bulk').at(-1); assert.deepEqual(bk.ops.map(o => [o.action, o.item.theme, o.item.result]), [['listSave', '사라진 목격자', '성공']]);
   // 여러 개 삭제: 확인창 대신 「되돌리기」 (6초 동안은 서버에 안 보냄)

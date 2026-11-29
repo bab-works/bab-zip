@@ -26,7 +26,7 @@ async function run() {
     const base = 'http://127.0.0.1:' + server.address().port;
     await page.goto(base + '/#token=f00000000001');
     await page.waitForFunction(() => me.role === 'friend');
-    await page.tap('#reload');
+    await page.tap('#appTitle'); await page.evaluate(() => doReload()); // 손가락으로 누른 뒤엔 포커스 테두리 안 보임
     await page.evaluate(() => { window.answers = Promise.all([ask('하나'), ask('둘')]); });
     for (const theme of ['main', 'clay', 'ios', 'cuberto', 'linear']) {
       await page.evaluate(k => setSkin(k), theme);

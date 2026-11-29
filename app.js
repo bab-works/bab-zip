@@ -1,5 +1,5 @@
 const $ = s => document.querySelector(s);
-const APP_VERSION = 'gagyebu-v117'; // sw.js의 CACHE와 같아야 함 (tests/version.js가 확인)
+const APP_VERSION = 'gagyebu-v118'; // sw.js의 CACHE와 같아야 함 (tests/version.js가 확인)
 // 터치로 연 창의 자동 포커스와 키보드로 이동한 위치를 구분한다.
 document.addEventListener('pointerdown', () => {
   document.documentElement.classList.add('pointer-focus');
@@ -142,13 +142,10 @@ function openAsk(msg, { ok = '확인', danger = false, input = null, type = 'tex
 const localISO = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString(); };
 const persist = () => { store.set('pending', pending); store.set('data2', data); };
 // 동기화·저장·삭제 완료는 잠깐 뜨는 팝업으로만, 연결 문제 같은 건 상단에 남김
-let syncTimer;
 const setStatus = t => {
   statusAct = ''; $('#status').classList.remove('err');
   if (/동기화됨|저장됨|삭제됨|반영됨/.test(t)) {
     $('#syncPop').textContent = t; // 화면 읽기 프로그램용 (눈에는 안 보임)
-    const u = $('#reload use'); u.setAttribute('href', '#i-check'); $('#reload').classList.add('ok');
-    clearTimeout(syncTimer); syncTimer = setTimeout(() => { u.setAttribute('href', '#i-sync'); $('#reload').classList.remove('ok'); }, 1400);
     $('#status').textContent = '';
     return;
   }
@@ -341,7 +338,7 @@ async function refresh() {
 }
 // 불러오는 동안은 문구 대신 새로고침 버튼이 회전
 const setFab = hide => { $('#fab').hidden = hide; document.body.classList.toggle('nofab', hide); };
-const busy = on => $('#reload').classList.toggle('spin', on);
+const busy = on => $('#ptr').classList.toggle('busy', on); // 불러오는 동안 당겨서 새로고침 표시가 돎 (위 새로고침 단추는 없앰)
 function queue(op) {
   pending.push(op);
   persist();
@@ -1208,9 +1205,8 @@ document.addEventListener('click', e => { const k = e.target.closest('[data-help
 }
 const doReload = async () => {
   forceFresh = true;
-  try { await (sec === 'money' ? refresh() : sec === 'habit' ? refreshHabits() : sec === 'home' ? Promise.all([refreshLists(), refreshHabits()]).then(renderDash) : refreshLists()); } finally { forceFresh = false; }
+  try { await (sec === 'money' ? refresh() : sec === 'habit' ? refreshHabits() : sec === 'diary' ? refreshDiary() : sec === 'home' ? Promise.all([refreshLists(), refreshHabits(), !isFriend() && refreshDiary()]).then(renderDash) : refreshLists()); } finally { forceFresh = false; }
 };
-$('#reload').addEventListener('click', () => doReload());
 // ── 테마 5가지: 기능은 같고 모양만 완전히 다름. html[data-skin]으로 index.html의 테마 CSS가 켜짐 (첫 화면 깜빡임 없게 head에서도 미리 적용) ──
 const SKINS = [['main', '메인 테마', '#f2f4f6', '#ffffff', '#3182f6', '10px', '0 1px 2px rgba(0,0,0,.06)'],
   ['clay', '클레이모피즘', '#fbefe5', '#fff7f0', '#ff7a3d', '12px', '3px 3px 6px rgba(214,160,125,.35), inset 1px 1px 2px #fff'],
@@ -1391,7 +1387,13 @@ const SECTIONS = {
   notice: { title: '공지사항', icon: '📢' }, // 공지 · 홈 화면 추가 방법 · Q&A · 개선 중 · 제보 // 친구 맺기 + 친구 집 놀러 가기
 };
 let lists = store.get('lists', {}); // 시트 목록의 화면용 사본
-let sec = 'money', curList = 'book';
+let sec = 'money', curList = 'book', lFilter = ''; // lFilter: 목록 위 분류 칩 (장르·구분)
+// 분류: 영화는 영화/시리즈 + 장르(TMDB에서 같이 가져옴), 방탈출은 장르, 보드게임은 전략/파티/머더미스터리
+const MOVIE_GENRES = ['', '액션', '모험', '애니메이션', '코미디', '범죄', '다큐멘터리', '드라마', '가족', '판타지', '역사', '공포', '음악', '미스터리', '로맨스', 'SF', '스릴러', '전쟁', '서부', '리얼리티', '기타'];
+const ESCAPE_GENRES = ['', '공포', '스릴러', '추리', '감성', '코믹', '판타지·SF', '어드벤처', '드라마', '기타'];
+const BOARD_KINDS = ['', '전략', '파티', '머더미스터리'];
+const M_TYPE = ['mtype', '구분', 'select', ['', '영화', '시리즈']], M_GENRE = ['genre', '장르', 'select', MOVIE_GENRES];
+const E_GENRE = ['genre', '장르', 'select', ESCAPE_GENRES], B_KIND = ['genre', '분류', 'select', BOARD_KINDS];
 const L = k => (lists[k] || []).filter(i => k !== 'board' || i.kind === '보드게임');
 const yearOpts = () => [...new Set([localISO().slice(0, 4) + '년', ...L('book').map(i => i.year).filter(Boolean)])].sort().reverse();
 // 취미 기록 평가: 이모지 5단계 (값 = 이모지 그대로 시트에 저장)
@@ -1404,18 +1406,18 @@ const LIST_FIELDS = {
     ['status', '독서 상태', 'select', ['읽는중', '완독', '보류', '중도포기']], ['stars', '평가', 'select', RATE_OPTS], ['review', '한 줄 리뷰', 'text'], ['memo', '메모', 'text'], ['image', '표지 이미지 주소', 'url']],
   buy: [['title', '책 제목', 'text'], ['author', '저자', 'text'], ['done', '구매 완료', 'bool'], ['memo', '메모', 'text'], ['image', '표지 이미지 주소', 'url']],
   wish: [['title', '책 제목', 'text'], ['author', '저자', 'text'], ['kind', '구분', 'select', ['추천받은 책', '추가 목록']], ['memo', '메모', 'text'], ['image', '표지 이미지 주소', 'url']],
-  escape: [['theme', '테마', 'text'], ['date', '방문일', 'date'], ['shop', '매장', 'text'], ['area', '지역', 'text'], ['result', '결과', 'select', ['', '성공', '실패']],
+  escape: [['theme', '테마', 'text'], E_GENRE, ['date', '방문일', 'date'], ['shop', '매장', 'text'], ['area', '지역', 'text'], ['result', '결과', 'select', ['', '성공', '실패']],
     ['rating', '평점', 'select', RATE_OPTS], ['people', '인원', 'number'], ['hints', '힌트 수', 'number'], ['left', '남은 시간(분)', 'number'],
     ['cost', '비용(원)', 'number'], ['with', '함께한 사람', 'text'], ['review', '한 줄 리뷰', 'text'], ['image', '포스터 이미지 주소', 'url']],
-  board: [['name', '보드게임', 'text'], ['date', '날짜', 'date'], ['place', '장소', 'text'], ['with', '함께한 사람', 'text'], ['rating', '평점', 'select', RATE_OPTS],
+  board: [['name', '보드게임', 'text'], B_KIND, ['date', '날짜', 'date'], ['place', '장소', 'text'], ['with', '함께한 사람', 'text'], ['rating', '평점', 'select', RATE_OPTS],
     ['review', '한 줄 리뷰', 'text'], ['image', '이미지 주소', 'url']],
-  movie: [['title', '영화 제목', 'text'], ['director', '감독', 'text'], ['date', '관람일', 'date'], ['place', '극장', 'text'], ['rating', '평점', 'select', RATE_OPTS],
+  movie: [['title', '영화 제목', 'text'], M_TYPE, M_GENRE, ['director', '감독', 'text'], ['date', '관람일', 'date'], ['place', '극장', 'text'], ['rating', '평점', 'select', RATE_OPTS],
     ['with', '함께한 사람', 'text'], ['review', '한 줄 리뷰', 'text'], ['image', '포스터 이미지 주소', 'url']],
   play: [['title', '작품명', 'text'], ['kind', '종류', 'select', ['연극', '뮤지컬']], ['date', '관람일', 'date'], ['place', '극장', 'text'], ['cast', '출연', 'text'],
     ['rating', '평점', 'select', RATE_OPTS], ['with', '함께한 사람', 'text'], ['review', '한 줄 리뷰', 'text'], ['image', '포스터 이미지 주소', 'url']],
-  escapeWant: [['theme', '가고 싶은 테마', 'text'], ['shop', '매장', 'text'], ['area', '지역', 'text'], ['memo', '메모', 'text'], ['image', '포스터 이미지 주소', 'url']],
-  boardWant: [['name', '해 보고 싶은 보드게임', 'text'], ['memo', '메모', 'text'], ['image', '이미지 주소', 'url']],
-  movieWant: [['title', '보고 싶은 영화', 'text'], ['memo', '메모 (개봉일, 추천한 사람 등)', 'text'], ['image', '포스터 이미지 주소', 'url']],
+  escapeWant: [['theme', '가고 싶은 테마', 'text'], E_GENRE, ['shop', '매장', 'text'], ['area', '지역', 'text'], ['memo', '메모', 'text'], ['image', '포스터 이미지 주소', 'url']],
+  boardWant: [['name', '해 보고 싶은 보드게임', 'text'], B_KIND, ['memo', '메모', 'text'], ['image', '이미지 주소', 'url']],
+  movieWant: [['title', '보고 싶은 영화', 'text'], M_TYPE, M_GENRE, ['memo', '메모 (개봉일, 추천한 사람 등)', 'text'], ['image', '포스터 이미지 주소', 'url']],
   playWant: [['title', '보고 싶은 작품', 'text'], ['kind', '종류', 'select', ['연극', '뮤지컬']], ['memo', '메모', 'text'], ['image', '포스터 이미지 주소', 'url']],
 };
 const joinDot = a => a.filter(Boolean).join(' · ');
@@ -1425,13 +1427,13 @@ const LIST_ROW = {
   book: i => [i.title, joinDot([i.author, [i.year, i.month].filter(Boolean).join(' '), i.memo]), i.stars || i.status],
   buy: i => [i.title, joinDot([i.author, i.memo]), i.done ? '✅ 구매함' : '미구매'],
   wish: i => [i.title, joinDot([i.author, i.kind, i.memo]), ''],
-  escape: i => [i.theme, joinDot([i.date, i.shop, i.area, i.with, i.review]), joinDot([i.result, i.rating])],
-  board: i => [i.name, joinDot([i.date, i.place, i.with, i.review]), i.rating],
-  movie: i => [i.title, joinDot([i.director, i.date, i.place, i.with, i.review]), i.rating],
+  escape: i => [i.theme, joinDot([i.genre, i.date, i.shop, i.area, i.with, i.review]), joinDot([i.result, i.rating])],
+  board: i => [i.name, joinDot([i.genre, i.date, i.place, i.with, i.review]), i.rating],
+  movie: i => [i.title, joinDot([i.mtype === '시리즈' && '시리즈', i.genre, i.director, i.date, i.place, i.with, i.review]), i.rating],
   play: i => [i.title, joinDot([i.kind, i.date, i.place, i.cast, i.with, i.review]), i.rating || i.kind],
-  movieWant: i => [i.title, i.memo || '', ''],
-  escapeWant: i => [i.theme, joinDot([i.shop, i.area, i.memo]), ''],
-  boardWant: i => [i.name, i.memo || '', ''],
+  movieWant: i => [i.title, joinDot([i.mtype === '시리즈' && '시리즈', i.genre, i.memo]), ''],
+  escapeWant: i => [i.theme, joinDot([i.genre, i.shop, i.area, i.memo]), ''],
+  boardWant: i => [i.name, joinDot([i.genre, i.memo]), ''],
   playWant: i => [i.title, joinDot([i.kind, i.memo]), ''],
 };
 function listSorted(k) {
@@ -1485,7 +1487,13 @@ function renderLists() {
   document.body.classList.add('tabbar');
   movePill($('#lNav')); requestAnimationFrame(() => movePill($('#lNav'))); // 바로 다시 붙여서 깜빡임 없이 (방금 보이게 된 경우는 다음 프레임에)
   const q = $('#lq').value.trim().toLowerCase(), all = listSorted(curList);
-  const a = all.filter(i => !q || Object.values(i).join(' ').toLowerCase().includes(q));
+  // 분류 칩: 이 목록에 실제로 있는 구분·장르만 (영화 → 영화·시리즈 먼저)
+  const ORDER = ['영화', '시리즈', ...MOVIE_GENRES, ...ESCAPE_GENRES, ...BOARD_KINDS], rank = c => (k => k < 0 ? 999 : k)(ORDER.indexOf(c));
+  const cats = (LIST_FIELDS[curList] || []).some(f => f[0] === 'genre') ? [...new Set([...all.map(i => i.mtype), ...all.map(i => i.genre)].filter(Boolean))].sort((x, y) => rank(x) - rank(y)) : [];
+  if (lFilter && !cats.includes(lFilter)) lFilter = '';
+  $('#lGenre').hidden = cats.length < 1;
+  $('#lGenre').innerHTML = ['', ...cats].map(c => `<button type="button" class="small" data-genre="${esc(c)}" aria-pressed="${c === lFilter}">${c ? esc(c) : '전체'}</button>`).join('');
+  const a = all.filter(i => (!q || Object.values(i).join(' ').toLowerCase().includes(q)) && (!lFilter || i.genre === lFilter || i.mtype === lFilter));
   $('#lInfo').textContent = listInfo(curList, all) + (q ? ` · 검색 ${a.length}건` : '');
   renderStats(curList, all);
   $('#lNotice').hidden = sec !== 'play';
@@ -1497,7 +1505,7 @@ function renderLists() {
   $('#lFlowCard').hidden = view !== 'flow' || !a.length;
   $('#lListCard').hidden = !$('#lFlowCard').hidden;
   $('#lList').classList.toggle('grid', view === 'grid');
-  $('#lHead').hidden = $('#lTabs').hidden && $('#lViews').hidden; // 탭도 보기 선택도 없으면 빈 상자를 숨김
+  $('#lHead').hidden = $('#lTabs').hidden && $('#lViews').hidden && $('#lGenre').hidden; // 탭도 보기 선택도 분류도 없으면 빈 상자를 숨김
   document.body.classList.toggle('white', view === 'flow' && a.length > 0);
   setFab(false); // 모든 목록에 가계부와 같은 떠 있는 ＋ (카드 안 ＋는 안 씀)
   if (view === 'flow' && a.length) return renderFlow(a);
@@ -1596,7 +1604,7 @@ const findRow = (b, k) => {
   if (escMode()) return escRow(b, k);
   if (sec === 'board') return `<li><img class="thumb" src="${esc(b.image)}" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><div><span>${esc(b.name)}</span><small>${b.price ? b.price.toLocaleString('ko-KR') + '원' : ''}${L('board').some(i => i.name === b.name) ? ' · 이미 기록에 있어요' : ''}</small>
     <div class="find-to"><button type="button" class="small" data-k="${k}" data-to="board">＋ 기록하기</button><button type="button" class="small" data-k="${k}" data-to="boardWant">＋ 위시리스트</button></div></div></li>`;
-  if (sec === 'movie') return `<li><img class="thumb" src="${esc(b.image)}" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><div><span>${esc(b.title)}</span><small>${esc(joinDot([b.year, b.type]))}${L('movie').some(i => i.title === b.title) ? ' · 이미 기록에 있어요' : ''}</small>
+  if (sec === 'movie') return `<li><img class="thumb" src="${esc(b.image)}" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><div><span>${esc(b.title)}</span><small>${esc(joinDot([b.year, b.type, b.genre]))}${L('movie').some(i => i.title === b.title) ? ' · 이미 기록에 있어요' : ''}</small>
     <div class="find-to"><button type="button" class="small" data-k="${k}" data-to="movie">＋ 기록하기</button><button type="button" class="small" data-k="${k}" data-to="movieWant">＋ 위시리스트</button></div></div></li>`;
   const has = FIND_TO.filter(([l]) => L(l).some(i => i.title === b.title)).map(([, n]) => n);
   return `<li><img class="thumb" src="${esc(b.image)}" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><div><span>${esc(b.title)}</span><small>${esc(b.author)}${has.length ? ' · ' + has.join('·') + '에 있어요' : ''}</small>
@@ -1660,9 +1668,9 @@ $('#findList').addEventListener('click', e => {
   const btn = e.target.closest('[data-to]'), b = btn && findHits[btn.dataset.k];
   if (!b) return;
   if (btn.dataset.to === 'board') { $('#bookFind').close(); return openItem(null, { name: b.name, ...(b.image ? { image: b.image } : {}) }); } // 날짜·장소·함께한 사람은 직접
-  if (btn.dataset.to === 'movie') { $('#bookFind').close(); return openItem(null, { title: b.title, ...(b.image ? { image: b.image } : {}) }); } // 관람일·극장은 직접
+  if (btn.dataset.to === 'movie') { $('#bookFind').close(); return openItem(null, { title: b.title, mtype: b.type || '', genre: b.genre || '', ...(b.image ? { image: b.image } : {}) }); } // 관람일·극장은 직접
   if (btn.dataset.to === 'movieWant') {
-    const item = { id: crypto.randomUUID(), title: b.title, memo: b.year ? b.year + '년' : '', ...(b.image ? { image: b.image } : {}) };
+    const item = { id: crypto.randomUUID(), title: b.title, mtype: b.type || '', genre: b.genre || '', memo: b.year ? b.year + '년' : '', ...(b.image ? { image: b.image } : {}) };
     (lists.movieWant = lists.movieWant || []).push(item); store.set('lists', lists);
     btn.disabled = true; btn.textContent = '✓ 담음';
     saveNew('movieWant', item).then(ok => ok && toast(`「${b.title}」 위시리스트에 담았어요`));
@@ -1785,11 +1793,11 @@ function setSection(k) {
     $('#filters').hidden = true;
     setFab((habit && !isFriend()) || home || fr); // 친구는 습관도 ＋로 직접 만듦
     if (nt) { setFab(true); renderNotice(); window.scrollTo(0, 0); return; }
-    if (dy) { setFab(true); dDay = localISO().slice(0, 10); renderDiary(); refreshDiary(); window.scrollTo(0, 0); return; }
+    if (dy) { setFab(true); dDay = localISO().slice(0, 10); dMon = dDay.slice(0, 7); renderDiary(); refreshDiary(); window.scrollTo(0, 0); return; }
     if (fr) { renderSocial(); if (stale('me')) loadMe().then(() => sec === 'friends' && renderSocial()); window.scrollTo(0, 0); return; }
     if (home) { renderDash(); Promise.all([stale('lists') && refreshLists(), stale('habits') && refreshHabits(), !isFriend() && stale('diary') && refreshDiary()]).then(() => sec === 'home' && renderDash()); window.scrollTo(0, 0); return; }
     if (habit) { renderHabits(); if (stale('habits')) refreshHabits(); window.scrollTo(0, 0); return; }
-    curList = SECTIONS[k].tabs[0][0];
+    curList = SECTIONS[k].tabs[0][0]; lFilter = '';
     $('#lq').value = '';
     renderLists();
     if (stale('lists')) refreshLists(); // 이미 불러온 목록은 그대로 (3분 지나면 다시)
@@ -1797,21 +1805,32 @@ function setSection(k) {
   }
 }
 // ── 일기 (주인만): 날짜마다 한 편 · 기분(취미 평가와 같은 이모지) + 글. 친구 서버에 바로 저장, 쓰다 멈추면 1초 뒤 자동 저장 ──
-let diary = store.get('diary', []), dDay = localISO().slice(0, 10), dTimer = 0;
+let diary = store.get('diary', []), dDay = localISO().slice(0, 10), dMon = dDay.slice(0, 7), dTimer = 0;
 const diaryOf = d => diary.find(x => x.date === d) || { date: d, mood: '', text: '' };
 // 기분: 색 + 한 단어로 보여 줌 (저장 값은 예전 그대로 이모지 5단계라 이미 쓴 일기도 그대로)
 const MOODS = [['😫', '지침', '#6b7cff'], ['😕', '아쉬움', '#5ac8fa'], ['😐', '그럭저럭', '#a3acb9'], ['🙂', '좋음', '#34c77b'], ['😍', '최고', '#ff9f45']];
 const moodOf = v => MOODS.find(m => m[0] === v);
 const moodDot = v => { const m = moodOf(v); return m ? `<span class="m-dot" style="--c:${m[2]}" aria-label="기분 ${m[1]}"></span>` : '<span class="m-dot none" aria-hidden="true"></span>'; };
 const dLabel = iso => { const d = new Date(iso + 'T12:00:00'), t = localISO().slice(0, 10); return `${d.getMonth() + 1}월 ${d.getDate()}일 ${WEEK[d.getDay()]}요일${iso === t ? ' · 오늘' : iso === isoAdd(t, -1) ? ' · 어제' : ''}`; };
+// 달력(습관 달력과 같은 모양): 날짜 칸에 그날 기분 색 점, 글만 쓴 날은 빈 점. 누르면 그날 일기
 function renderDiary() {
-  const e = diaryOf(dDay), today = localISO().slice(0, 10);
-  $('#dDate').textContent = dLabel(dDay); $('#dNext').disabled = dDay >= today;
+  const e = diaryOf(dDay), today = localISO().slice(0, 10), { y, mo, days, lead, tail } = monthGrid(dMon);
+  $('#dMonth').textContent = `${y}년 ${mo}월`; $('#dNext').disabled = dMon >= today.slice(0, 7);
+  let html = lead;
+  for (const d of range(1, days)) {
+    const ds = `${dMon}-${pad2(d)}`, x = diaryOf(ds), m = moodOf(x.mood), has = !!(x.text.trim() || x.mood), wd = new Date(ds + 'T12:00:00').getDay();
+    const cls = [ds === today && 'today', ds > today && 'future', wd === 0 && 'sun', wd === 6 && 'sat'].filter(Boolean).join(' ');
+    html += `<button type="button" data-day="${ds}" class="${cls}" aria-pressed="${ds === dDay}" ${ds > today ? 'disabled' : ''} aria-label="${mo}월 ${d}일${has ? ` 일기 있음${m ? ' · ' + m[1] : ''}` : ''}"><span class="d">${d}</span>${has ? `<span class="hdots" aria-hidden="true"><i class="${m ? 'on' : ''}" style="--c:${m ? m[2] : 'transparent'}"></i></span>` : ''}</button>`;
+  }
+  $('#dGrid').innerHTML = html + tail;
+  $('#dDate').textContent = dLabel(dDay);
   $('#dMood').innerHTML = MOODS.map(([v, n, c]) => `<button type="button" data-mood="${v}" aria-pressed="${e.mood === v}" style="--c:${c}"><i aria-hidden="true"></i>${n}</button>`).join('');
   if (document.activeElement !== $('#dText')) $('#dText').value = e.text;
-  const past = diary.filter(x => x.text.trim() || x.mood).sort((a, b) => b.date.localeCompare(a.date));
-  $('#dList').innerHTML = past.map(x => `<li data-day="${x.date}" aria-current="${x.date === dDay}">${moodDot(x.mood)}<div><span>${esc(x.text.trim().split('\n')[0].slice(0, 40) || '기분만 남겼어요')}</span><small>${esc(dLabel(x.date))}</small></div></li>`).join('')
-    || '<li class="empty">아직 일기가 없어요 · 위에 오늘 하루를 적어 봐요</li>';
+  // 월간 모아보기: 그 달 일기를 최신부터 전부 (누르면 그날로)
+  const month = diary.filter(x => x.date.startsWith(dMon) && (x.text.trim() || x.mood)).sort((a, b) => b.date.localeCompare(a.date));
+  $('#dMonthTitle').textContent = `${mo}월 일기 모아보기${month.length ? ` · ${month.length}편` : ''}`;
+  $('#dList').innerHTML = month.map(x => { const m = moodOf(x.mood); return `<li data-day="${x.date}" aria-current="${x.date === dDay}"><div class="d-entry-head">${moodDot(x.mood)}<b>${esc(dLabel(x.date))}</b>${m ? `<small>${m[1]}</small>` : ''}</div>${x.text.trim() ? `<p>${esc(x.text.trim())}</p>` : ''}</li>`; }).join('')
+    || `<li class="empty">${mo}월에는 아직 일기가 없어요 · 위 달력에서 날짜를 눌러 적어 봐요</li>`;
 }
 async function refreshDiary() {
   if (isFriend() || !cfg.token) return;
@@ -1840,10 +1859,12 @@ $('#dMood').addEventListener('click', e => {
   diary = [...diary.filter(x => x.date !== dDay), { ...cur, text: $('#dText').value, mood: cur.mood === v ? '' : v }]; store.set('diary', diary); // 같은 기분을 다시 누르면 지움
   saveDiary(true);
 });
-const dGo = d => { if (dTimer) saveDiary(true); dDay = d; $('#dText').value = diaryOf(d).text; $('#dState').textContent = ''; renderDiary(); };
-$('#dPrev').addEventListener('click', () => dGo(isoAdd(dDay, -1)));
-$('#dNext').addEventListener('click', () => { if (dDay < localISO().slice(0, 10)) dGo(isoAdd(dDay, 1)); });
-$('#dList').addEventListener('click', e => { const d = e.target.closest('[data-day]')?.dataset.day; if (d) { dGo(d); window.scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' }); } });
+const dGo = d => { if (dTimer) saveDiary(true); dDay = d; dMon = d.slice(0, 7); $('#dText').value = diaryOf(d).text; $('#dState').textContent = ''; renderDiary(); };
+const dMonth = k => { dMon = ymAdd(dMon, k); renderDiary(); };
+$('#dPrev').addEventListener('click', () => dMonth(-1));
+$('#dNext').addEventListener('click', () => { if (dMon < localISO().slice(0, 7)) dMonth(1); });
+$('#dGrid').addEventListener('click', e => { const d = e.target.closest('[data-day]:not([disabled])')?.dataset.day; if (d) dGo(d); });
+$('#dList').addEventListener('click', e => { const d = e.target.closest('[data-day]')?.dataset.day; if (d) { dGo(d); $('#dEditCard').scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' }); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden && dTimer) saveDiary(true); }); // 앱을 내리면 바로 저장
 // ── 습관: 틱틱과 실시간 연동 (시트의 Apps Script가 중계) ──
 // 습관 화면엔 절주·운동만 (틱틱의 다른 습관은 불러와도 안 보임)
@@ -1859,12 +1880,15 @@ function dueOn(h, iso) {
   const by = /BYDAY=([A-Z,]+)/.exec(h.rule);
   return !by || by[1].split(',').includes(['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'][new Date(iso + 'T12:00:00').getDay()]);
 }
+// 절주처럼 「안 해야 하는」 습관: 체크 = 한 날(마신 날)이라, 체크 안 한 날이 달성
+const avoidH = h => /^절주/.test(h.name);
+const hOk = (h, ds) => avoidH(h) !== h.done.includes(stampOf(ds));
 function streak(h) {
   const today = localISO().slice(0, 10);
   let n = 0;
   for (let d = today, i = 0; i < 371; i++, d = isoAdd(d, -1)) {
     if (!dueOn(h, d)) continue;
-    if (h.done.includes(stampOf(d))) n++;
+    if (hOk(h, d)) n++;
     else if (d !== today) break; // 오늘은 아직 안 했어도 연속은 유지
   }
   return n;
@@ -1883,22 +1907,22 @@ function renderHabits(month = hF.open) {
   let html = month ? lead : '';
   for (const ds of cells) {
     const d = +ds.slice(8), wd = new Date(ds + 'T12:00:00').getDay(), due = habits.filter(h => dueOn(h, ds));
-    const n = due.filter(h => h.done.includes(stampOf(ds))).length;
+    const n = due.filter(h => hOk(h, ds)).length;
     const cls = [ds === today && 'today', ds > today && 'future', wd === 0 && 'sun', wd === 6 && 'sat'].filter(Boolean).join(' ');
     html += `<button type="button" data-d="${ds}" class="${cls}" aria-pressed="${ds === hDay}" ${ds > today ? 'disabled' : ''} aria-label="${mo}월 ${d}일 ${n}/${due.length} 완료">
       <span class="d">${month || d !== 1 ? d : +ds.slice(5, 7) + '/' + d}</span>${!due.length || ds > today ? '' : due.length <= 4 ? `<span class="hdots" aria-hidden="true">${due.map(h =>
-        `<i class="${h.done.includes(stampOf(ds)) ? 'on' : ''}" style="--c:${esc(hColor(h))}"></i>`).join('')}</span>`
+        `<i class="${hOk(h, ds) ? 'on' : ''}" style="--c:${esc(hColor(h))}"></i>`).join('')}</span>`
         : `<span class="hbar${n === due.length ? ' full' : ''}" aria-hidden="true"><i style="width:${Math.round(n / due.length * 100)}%"></i></span>`}</button>`; // 습관이 많으면 점 대신 막대 (칸 밖으로 안 넘침)
   }
   $('#hGrid').innerHTML = html + (month ? tail : '');
   hF.week = month && hDay.startsWith(hMon) ? Math.floor((first + +hDay.slice(8) - 1) / 7) : 0;
   hF.fit();
-  const due = habits.filter(h => dueOn(h, hDay)), st = stampOf(hDay), n = due.filter(h => h.done.includes(st)).length;
-  $('#hInfo').textContent = habits.length ? `${hDay === today ? '오늘' : `${+hDay.slice(5, 7)}월 ${+hDay.slice(8)}일`} ${n}/${due.length} 완료` : '';
+  const due = habits.filter(h => dueOn(h, hDay)), st = stampOf(hDay), n = due.filter(h => hOk(h, hDay)).length;
+  $('#hInfo').textContent = habits.length ? `${hDay === today ? '오늘' : `${+hDay.slice(5, 7)}월 ${+hDay.slice(8)}일`} ${n}/${due.length} 달성${due.some(avoidH) ? ' · 절주는 마신 날만 체크' : ''}` : '';
   $('#hList').innerHTML = due.map(h => {
     const on = h.done.includes(st), s = streak(h);
     return `<li style="--c:${esc(hColor(h))}" class="${on ? 'done' : ''}" data-hd="${esc(h.id)}"><span class="hic" aria-hidden="true">${esc(hIcon(h))}</span>
-      <div><span>${esc(h.name)}</span><small>${s ? `🔥 ${s}일 연속 · ` : ''}총 ${h.total}일${h.enc ? ' · ' + esc(h.enc) : ''}</small></div>
+      <div><span>${esc(h.name)}</span><small>${s ? `🔥 ${s}일 연속${avoidH(h) ? ' 안 마심' : ''} · ` : ''}${avoidH(h) ? '마신 날' : '총'} ${h.total}일${h.enc ? ' · ' + esc(h.enc) : ''}</small></div>
       <button type="button" class="hcheck" data-h="${esc(h.id)}" aria-pressed="${on}" aria-label="${esc(h.name)} ${on ? '체크 해제' : '체크'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button></li>`;
   }).join('') || (isFriend() ? `<li class="empty hoff"><b>${habits.length ? '이날은 할 습관이 없어요' : '나만의 습관을 만들어 보세요'}</b><span>＋를 눌러 물 마시기, 운동처럼 매일 체크할 습관을 추가해요.</span></li>`
     : hOff ? `<li class="empty hoff"><b>틱틱 습관을 여기서 체크할 수 있어요</b><span>틱틱 계정을 시트에 한 번 연결하면, 체크가 틱틱에도 바로 반영돼요.</span><button type="button" class="small" data-help="help-ticktick">연결 방법 보기</button></li>`
@@ -1917,7 +1941,7 @@ function renderHabitEach(today) {
       const ds = `${hMon}-${pad2(d)}`;
       if (ds > today) return '<i class="later"></i>';
       if (!dueOn(h, ds)) return '<i class="rest"></i>';
-      due++; if (h.done.includes(stampOf(ds))) { done++; return '<i class="on"></i>'; }
+      due++; if (hOk(h, ds)) { done++; return '<i class="on"></i>'; }
       return '<i></i>';
     })).join('');
     return `<button type="button" class="h1" data-hd="${esc(h.id)}" style="--c:${esc(hColor(h))}" aria-label="${esc(h.name)} ${mo}월 ${done}일 완료">
@@ -1962,21 +1986,21 @@ $('#hList').addEventListener('click', e => {
 // 그날 할 습관을 마지막 하나까지 체크하면 한 번 축하 (끝맺음이 좋아야 다음에도 함)
 function cheerHabits(day) {
   const due = habits.filter(h => dueOn(h, day)), st = stampOf(day);
-  if (due.length && due.every(h => h.done.includes(st))) { toast(`${day === localISO().slice(0, 10) ? '오늘' : '그날'} 습관을 모두 했어요 🎉`, 3000); navigator.vibrate?.([12, 60, 12]); }
+  if (due.length && due.every(h => hOk(h, day))) { toast(`${day === localISO().slice(0, 10) ? '오늘' : '그날'} 습관을 모두 했어요 🎉`, 3000); navigator.vibrate?.([12, 60, 12]); }
 }
 // 습관 상세: 최근 1년 잔디(주마다 한 줄, 오른쪽 끝이 이번 주) + 최장 연속
 function openHabit(h) {
   const today = localISO().slice(0, 10), start = isoAdd(today, -364 - new Date(today + 'T12:00:00').getDay()); // 53주 전 일요일부터
   let best = 0, run = 0, cells = '', yearN = 0;
   for (let d = start; d <= today; d = isoAdd(d, 1)) {
-    const due = dueOn(h, d), on = h.done.includes(stampOf(d));
+    const due = dueOn(h, d), on = hOk(h, d);
     if (due) { if (on) best = Math.max(best, ++run); else if (d !== today) run = 0; }
     if (on && d.startsWith(today.slice(0, 4))) yearN++;
     cells += `<i class="${on ? 'on' : due && d < today ? 'miss' : ''}" title="${d}${on ? ' 완료' : ''}"></i>`;
   }
   $('#hdTitle').textContent = `${hIcon(h)} ${h.name}`;
   $('#hdDelete').hidden = !h.local; $('#hdDelete').dataset.id = h.id;
-  $('#hdStats').innerHTML = `<span><b>${streak(h)}일</b><small>지금 연속</small></span><span><b>${best}일</b><small>최장 연속</small></span><span><b>${yearN}일</b><small>올해 완료</small></span><span><b>${h.total}일</b><small>전체</small></span>`;
+  $('#hdStats').innerHTML = `<span><b>${streak(h)}일</b><small>지금 연속</small></span><span><b>${best}일</b><small>최장 연속</small></span><span><b>${yearN}일</b><small>올해 ${avoidH(h) ? '안 마신 날' : '완료'}</small></span><span><b>${h.total}일</b><small>${avoidH(h) ? '마신 날' : '전체'}</small></span>`;
   const g = $('#hdGrid'); g.style.setProperty('--c', hColor(h) || 'var(--accent)'); g.innerHTML = cells;
   $('#hdColors').dataset.id = h.id;
   $('#hdColors').innerHTML = H_COLOR.concat(['#5ac8fa', '#ff9f0a', '#8e8e93']).filter((c, i, a) => a.indexOf(c) === i).map(c => `<button type="button" data-c="${c}" style="--c:${c}" aria-pressed="${hColor(h).toLowerCase() === c}" aria-label="이 색으로"></button>`).join('')
@@ -1994,22 +2018,44 @@ function renderDash() {
   $('#dashDate').textContent = `${now.getMonth() + 1}월 ${now.getDate()}일 ${'일월화수목금토'[now.getDay()]}요일`;
   $('#dashHi').textContent = `${nm ? nm + '님, ' : ''}${h < 6 ? '늦은 밤이에요' : h < 12 ? '좋은 아침이에요' : h < 18 ? '좋은 오후예요' : '오늘도 수고했어요'}`;
   // 오늘 습관 고리
-  const due = habits.filter(x => dueOn(x, today)), done = due.filter(x => x.done.includes(st)).length, pct = due.length ? done / due.length : 0, C = 2 * Math.PI * 34;
-  $('#dashHabit').innerHTML = `<button type="button" class="dash-ring" data-go="habit" aria-label="오늘 습관 ${done}/${due.length}"><svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="34" class="tr"/><circle cx="40" cy="40" r="34" class="pg" stroke-dasharray="${(pct * C).toFixed(1)} ${C.toFixed(1)}"/></svg><b>${done}<small>/${due.length}</small></b></button>
-    <div><h2>오늘 습관</h2><div class="dash-chips">${due.map(x => `<button type="button" class="small" data-hab="${esc(x.id)}" aria-pressed="${x.done.includes(st)}" style="--c:${esc(hColor(x))}">${esc(hIcon(x))} ${esc(x.name)}</button>`).join('') || '<span class="hint">＋ 습관에서 오늘 할 습관을 만들어요</span>'}</div></div>`;
+  const due = habits.filter(x => dueOn(x, today)), done = due.filter(x => hOk(x, today)).length, pct = due.length ? done / due.length : 0;
+  // 한눈에 타일: 습관 · (주인) 오늘 기분 · 오늘 쓴 돈 · 이번 달 기록
+  const ym = today.slice(0, 7), owner = !isFriend() && !!cfg.token;
+  const monthRec = [['book', '책', i => i.status === '완독' && i.year === today.slice(0, 4) + '년' && parseInt(i.month) === +ym.slice(5)], ['movie', '영화', i => (i.date || '').startsWith(ym)],
+    ['escape', '방탈출', i => (i.date || '').startsWith(ym)], ['board', '보드게임', i => (i.date || '').startsWith(ym)], ['play', '공연', i => (i.date || '').startsWith(ym)]]
+    .map(([k, n, f]) => [n, L(k).filter(i => !i.shared && f(i)).length]).filter(x => x[1]);
+  const tiles = [`<button type="button" class="dash-tile" data-go="habit"><small>오늘 습관</small><b>${done}<small> / ${due.length}</small></b><span class="bar"><i style="--w:${Math.round(pct * 100)}%"></i></span></button>`];
+  if (owner) {
+    const m = moodOf(diaryOf(today).mood);
+    tiles.push(`<button type="button" class="dash-tile" data-go="diary"><small>오늘 기분</small><b>${m ? `${moodDot(m[0])}${m[1]}` : '—'}</b><span>${m ? '일기 이어 쓰기' : diaryOf(today).text.trim() ? '기분도 골라 봐요' : '눌러서 일기 쓰기'}</span></button>`);
+    const items = data.items || [], spent = items.filter(i => i.date === today).reduce((s, i) => s + net(i), 0), monthSpent = items.filter(i => i.date.startsWith(ym)).reduce((s, i) => s + net(i), 0);
+    const budget = Object.values(data.meta?.budgets || {}).reduce((s, v) => s + (+v || 0), 0), [yy, mm, dd] = today.split('-').map(Number), left = new Date(yy, mm, 0).getDate() - dd + 1;
+    const can = budget ? Math.max(0, Math.round((budget - (monthSpent - spent)) / left)) : 0;
+    tiles.push(`<button type="button" class="dash-tile${can && spent > can ? ' warn' : ''}" data-go="money"><small>오늘 쓴 돈</small><b>${won(spent)}</b><span>${budget ? `쓸 수 있는 돈 ${won(can)}` : `이번 달 ${won(monthSpent)}`}</span></button>`);
+  }
+  tiles.push(`<button type="button" class="dash-tile" data-go="book"><small>${+ym.slice(5)}월 기록</small><b>${monthRec.reduce((s, x) => s + x[1], 0)}<small>개</small></b><span>${monthRec.map(([n, c]) => `${n} ${c}`).join(' · ') || '이번 달 첫 기록을 남겨 봐요'}</span></button>`);
+  $('#dashTiles').innerHTML = tiles.join('');
+  $('#dashHabit').innerHTML = `<div><h2>오늘 습관 체크</h2><div class="dash-chips">${due.map(x => `<button type="button" class="small" data-hab="${esc(x.id)}" aria-pressed="${x.done.includes(st)}" style="--c:${esc(hColor(x))}">${esc(hIcon(x))} ${esc(x.name)}</button>`).join('') || '<span class="hint">＋ 습관에서 오늘 할 습관을 만들어요</span>'}</div></div>`;
   // 오늘의 일기 (주인만)
-  $('#dashDiary').hidden = isFriend() || !cfg.token;
+  const dToday = diaryOf(today);
+  $('#dashDiary').hidden = isFriend() || !cfg.token || !dToday.text.trim(); // 아직 안 썼으면 위 「오늘 기분」 타일이 일기로 안내
   if (!$('#dashDiary').hidden) {
-    const e = diaryOf(today);
+    const e = dToday;
     $('#dashDiary').innerHTML = `<h2>오늘의 일기</h2><button type="button" class="dash-diary" data-go="diary">${e.text.trim() || e.mood
       ? `<b>${moodOf(e.mood) ? `${moodDot(e.mood)} ${moodOf(e.mood)[1]} · ` : ''}${esc(e.text.trim().split('\n')[0].slice(0, 40) || '기분만 남겼어요')}</b><p>${esc(e.text.trim().split('\n').slice(1).join(' '))}</p>`
       : '<span class="hint">오늘 하루는 어땠나요? 눌러서 적어 봐요</span>'}</button>`;
   }
-  // 읽는 책 + 올해 목표
+  // 올해 읽은 책: 다 읽은 책이 책등으로 쌓임 (최근이 맨 위, 맨 위엔 읽는 중인 책). 색·폭·어긋남은 제목으로 정해져 늘 같음
   const reading = L('book').filter(i => i.status === '읽는중' && !i.shared).slice(-1)[0], y = today.slice(0, 4), goal = +store.get('bookGoal', {})[y] || 0;
-  const read = L('book').filter(i => i.status === '완독' && i.year === y + '년' && !i.shared).length;
-  $('#dashBook').innerHTML = `<h2>읽는 책</h2>${reading ? `<button type="button" class="dash-book" data-go="book">${reading.image ? `<img src="${esc(reading.image)}" alt="" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=&quot;cover ph&quot;>📖</span>'">` : '<span class="cover ph">📖</span>'}<span><b>${esc(reading.title)}</b><small>${esc(reading.author || '')}</small></span></button>` : '<p class="hint">읽고 있는 책이 없어요 · 독서에서 ＋로 추가해요</p>'}
-    <div class="dash-goal"><span>올해 ${read}권 읽음${goal ? ` / 목표 ${goal}권` : ''}</span><span class="bar"><i style="--w:${goal ? Math.min(100, read / goal * 100) : 0}%"></i></span></div>`;
+  const readBooks = L('book').filter(i => i.status === '완독' && i.year === y + '년' && !i.shared).sort((a, b) => (parseInt(b.month) || 0) - (parseInt(a.month) || 0)), read = readBooks.length;
+  const SPINE = ['#e8746a', '#f2a65a', '#e8c35a', '#7cbf8e', '#5aa9c8', '#6b7cff', '#a27ce0', '#d77fa1', '#8d9aa8', '#4fb5a5'];
+  const hsh = s => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const spine = (b, cls = '') => { const h = hsh(b.title); return `<span class="spine ${cls}" style="--c:${SPINE[h % SPINE.length]};width:${62 + h % 34}%;--x:${(h >> 3) % 17 - 8}px" title="${esc(b.title)}">${esc(b.title)}</span>`; };
+  const SHOW = 12;
+  $('#dashBook').innerHTML = `<h2>${y}년 읽은 책 ${read}권</h2><button type="button" class="bookstack" data-go="book" aria-label="올해 다 읽은 책 ${read}권${reading ? ` · 읽는 중 ${esc(reading.title)}` : ''}">
+    ${reading ? spine(reading, 'reading') : ''}${readBooks.slice(0, SHOW).map(b => spine(b)).join('')}${read > SHOW ? `<span class="stack-more">아래에 ${read - SHOW}권 더</span>` : ''}
+    ${!read && !reading ? '<span class="hint">다 읽은 책이 여기에 차곡차곡 쌓여요</span>' : ''}<span class="stack-base" aria-hidden="true"></span></button>
+    <div class="dash-goal"><span>${reading ? `읽는 중 · ${esc(reading.title)}` : '읽는 책이 없어요'}${goal ? ` · 목표 ${goal}권` : ''}</span>${goal ? `<span class="bar"><i style="--w:${Math.min(100, read / goal * 100)}%"></i></span>` : ''}</div>`;
   // 최근 기록 (모든 취미에서 날짜순 5개)
   const all = RECENT_KEYS.flatMap(([k, key, ic]) => L(k).filter(i => !i.shared).map(i => ({ k, ic, img: i.image || '', t: i[key], d: i.date || (i.year ? `${parseInt(i.year)}-${String(parseInt(i.month) || 1).padStart(2, '0')}` : ''), r: i.rating || i.stars || '' })));
   const recent = all.filter(x => x.t).sort((a, b) => (b.d || '').localeCompare(a.d || '')).slice(0, 5);
@@ -2257,10 +2303,11 @@ $('#menuList').addEventListener('click', e => {
   const k = e.target.closest('[data-sec]')?.dataset.sec;
   if (k) { $('#menu').close(); setSection(k); }
 });
+$('#lGenre').addEventListener('click', e => { const g = e.target.closest('[data-genre]'); if (!g) return; lFilter = g.dataset.genre === lFilter ? '' : g.dataset.genre; renderLists(); });
 $('#lNav').addEventListener('click', e => {
   if (e.target.closest('[data-find]')) return openFind();
   const k = e.target.closest('[data-list]')?.dataset.list;
-  if (k) { if (selecting) setSelecting(false); curList = k; renderLists(); }
+  if (k) { if (selecting) setSelecting(false); curList = k; lFilter = ''; renderLists(); }
 });
 $('#lq').addEventListener('input', renderLists);
 // 사진 서버가 막거나 주소가 틀려 못 불러오면 깨진 아이콘 대신 목록 이모지(편집 창에선 숨김)
@@ -2399,7 +2446,10 @@ $('#lList').addEventListener('click', e => {
 // ── 선택해서 한 번에: 삭제 · 공개/비공개 · 상태 바꾸기 · 다른 목록으로 ──
 let selecting = false; const selected = new Set();
 const pick = (title, opts) => new Promise(res => { // opts: [[값, 글]] → 고른 값 (취소면 null)
-  const d = $('#pickSheet'); $('#pickTitle').textContent = title;
+  const d = $('#pickSheet');
+  // 앞 선택 창이 닫히는 중(애니메이션)이면 다 닫힌 뒤에 염 (안 그러면 늦게 닫히며 새 창까지 닫아 버림)
+  if (d.open) return d.addEventListener('close', () => setTimeout(() => pick(title, opts).then(res)), { once: true });
+  $('#pickTitle').textContent = title;
   $('#pickList').innerHTML = opts.map(([v, l], k) => `<button type="button" data-k="${k}">${esc(l)}</button>`).join('');
   const done = v => { d.removeEventListener('close', onClose); d.close(); res(v); }, onClose = () => res(null);
   $('#pickList').onclick = e => { const b = e.target.closest('[data-k]'); if (b) done(opts[b.dataset.k][0]); };

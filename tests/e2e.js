@@ -189,7 +189,7 @@ http.createServer((q, r) => { const f = path.join(ROOT, (q.url.split('?')[0] ===
   assert.equal(recs().length, 3);
   assert.deepEqual(recs().map(r => ymd(r[0])).sort(), [ago(2) + '-01', ago(1) + '-01', CUR + '-01']);
   assert.equal(sheets.반복.d[1][10], CUR);
-  await p.click('#reload'); await status(/동기화됨/);
+  await p.evaluate(() => doReload()); await status(/동기화됨/);
   assert.equal(recs().length, 3, 'no duplicates on re-run');
   await p.click('#fab'); await p.click('#addMenu [data-add=manual]'); await p.click('#recManage');
   assert.equal(await p.locator('#recList li button').count(), 1);
@@ -225,7 +225,7 @@ http.createServer((q, r) => { const f = path.join(ROOT, (q.url.split('?')[0] ===
     await p.click('#fab'); await p.click('#addMenu [data-add=manual]'); await p.fill('#entryForm [name=amount]', '1100'); await p.fill('#entryForm [name=content]', '예전 서버'); await p.click('#entryForm button.primary');
     await p.waitForFunction(() => /예전 버전/.test(document.querySelector('#status').textContent)); assert.equal(T.d.length, n0 + 1, 'not lost: still pending');
     oldServer = false; postBlocked = false; await p.evaluate(() => localStorage.removeItem('writeViaGet'));
-    await p.click('#reload'); await status(/동기화됨/); assert.equal(T.d.at(-1)[5], '예전 서버'); }
+    await p.evaluate(() => doReload()); await status(/동기화됨/); assert.equal(T.d.at(-1)[5], '예전 서버'); }
   assert.equal(T.d.length, before + 3); // 오프라인 1건 + GET 저장 2건
   await p.screenshot({ path: SHOTS + '/home.png' });
   await p.click('nav button[data-view=list]');
@@ -367,7 +367,7 @@ http.createServer((q, r) => { const f = path.join(ROOT, (q.url.split('?')[0] ===
   const B = bookSS['독서 기록'];
   // 표지 칸에 =IMAGE("주소")를 넣으면 목록에 사진이 뜸
   B.d[1][4] = '=IMAGE("https://example.com/cover.jpg")';
-  await p.click('#reload'); await status(/동기화됨/);
+  await p.evaluate(() => doReload()); await status(/동기화됨/);
   await p.waitForFunction(() => document.querySelector('#lList img.thumb') || document.querySelector('#lList li:first-child .em'));
   const html = await p.innerHTML('#lList');
   assert.ok(html.includes('https://example.com/cover.jpg') || /📚/.test(html), 'cover rendered or fell back to emoji');
@@ -380,7 +380,7 @@ http.createServer((q, r) => { const f = path.join(ROOT, (q.url.split('?')[0] ===
   await p.click('#lForm button.primary'); await status(/저장됨/); await p.waitForSelector('#lItem', { state: 'hidden' });
   assert.deepEqual([B.d[4][0], B.d[4][1], B.d[4][2], B.d[4][3], B.d[4][5], B.d[4][6], B.d[4][7], B.d[4][8]], [4, CUR.slice(0, 4) + '년', CUR.slice(5) + '월', 3, '=새 책', '작가', '읽는중', '★★★★']);
   // 시트에는 ★로(독서 별점 칸 규칙), 앱에는 다시 이모지로
-  await p.click('#reload'); await status(/동기화됨/);
+  await p.evaluate(() => doReload()); await status(/동기화됨/);
   assert.equal(await p.evaluate(() => lists.book.find(i => i.title === '=새 책').stars), '🙂');
   // 시트가 저장을 거부하면(규칙 위반 등) 이유를 알리고 해당 변경을 다시 보낼 수 있도록 보관
   flushError = 'I5 셀에 입력하신 데이터는 이 셀에 설정된 데이터 확인 규칙을 위반합니다';
@@ -503,7 +503,7 @@ http.createServer((q, r) => { const f = path.join(ROOT, (q.url.split('?')[0] ===
     const oldDay = new Date(now.getFullYear(), now.getMonth() - 5, 3);
     T.d.push([oldDay, '', '지출', '식비', '', '옛날 거래', '', '', 1234, '', '', '', '', '', '', 'old-1']);
     // 이전 「동기화됨」 문구가 남아 있으면 기다림이 바로 끝나므로 지우고 새로고침
-    const reload = async () => { await p.evaluate(() => { document.querySelector('#syncPop').textContent = ''; document.querySelector('#status').textContent = ''; }); await p.click('#reload'); await status(/동기화됨/); };
+    const reload = async () => { await p.evaluate(() => { document.querySelector('#syncPop').textContent = ''; document.querySelector('#status').textContent = ''; }); await p.evaluate(() => doReload()); await status(/동기화됨/); };
     const has = (id, amt) => p.evaluate(([id, amt]) => data.items.some(i => i.id === id && i.amount === amt), [id, amt]);
     await reload();
     assert.ok(await has('old-1', 1234), 'old row added in the sheet shows up');

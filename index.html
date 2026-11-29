@@ -693,6 +693,20 @@
   .dash-chips { display:flex; flex-wrap:wrap; gap:6px; } .dash-chips button[aria-pressed="true"] { background:var(--c, var(--accent)); color:#fff; }
   .dash-book { display:flex; gap:12px; align-items:center; width:100%; text-align:left; background:none; padding:0; border-radius:12px; }
   .dash-book img, .dash-book .cover { width:52px; height:76px; border-radius:6px; object-fit:cover; flex:none; } .dash-book span { display:flex; flex-direction:column; } .dash-book small { color:var(--muted); }
+  /* 한눈에: 2칸 타일 (습관·기분·오늘 쓴 돈·이번 달 기록) */
+  .dash-tiles { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px; margin:0 0 12px; }
+  .dash-tile { display:flex; flex-direction:column; align-items:flex-start; gap:4px; min-height:96px; padding:14px 16px; border-radius:20px; background:var(--glass); box-shadow:var(--shadow); text-align:left; color:var(--fg); }
+  .dash-tile small { color:var(--muted); font-size:0.765rem; } .dash-tile b { font-size:1.353rem; font-weight:800; line-height:1.2; } .dash-tile span { font-size:0.765rem; color:var(--muted); }
+  .dash-tile b .m-dot { width:16px; height:16px; margin-right:4px; vertical-align:0; } .dash-tile .bar { width:100%; margin-top:auto; }
+  .dash-tile.warn b { color:var(--out); }
+  /* 올해 읽은 책: 북처럼 눕혀 쌓은 책등 (최근 것이 맨 위) */
+  .bookstack { display:flex; flex-direction:column; align-items:center; gap:2px; width:100%; margin:6px 0 4px; padding:0; background:none; }
+  .spine { height:24px; border-radius:4px 6px 6px 4px; background:var(--c); color:#fff; font-size:0.706rem; font-weight:700; display:flex; align-items:center; padding:0 10px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+    box-shadow:inset 0 -3px 0 rgba(0,0,0,.12), inset 6px 0 0 rgba(255,255,255,.18); transform:translateX(var(--x)); max-width:100%; }
+  .spine.reading { background:none; color:var(--muted); border:1.5px dashed var(--line); box-shadow:none; }
+  .stack-base { width:100%; height:6px; border-radius:3px; background:var(--fill); margin-top:2px; }
+  .stack-more { font-size:0.765rem; color:var(--muted); }
+  .l-genre { margin-top:10px; overflow-x:auto; flex-wrap:nowrap; scrollbar-width:none; } .l-genre button { flex:none; }
   .dash-goal { display:grid; gap:6px; margin-top:12px; font-size:0.824rem; color:var(--muted); }
   .dash-list li { cursor:pointer; } .dash-list b { font-size:1.1rem; }
   .dash-wishes { display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:8px; }
@@ -712,7 +726,11 @@
   .d-mood button[aria-pressed="true"] { color:var(--fg); font-weight:700; }
   .d-mood button[aria-pressed="true"] i { opacity:1; box-shadow:0 0 0 3px var(--glass), 0 0 0 5px var(--c); transform:scale(1.08); }
   .m-dot { width:14px; height:14px; border-radius:50%; background:var(--c); flex:none; display:inline-block; vertical-align:-1px; } .m-dot.none { background:var(--fill); }
-  #dList .m-dot { width:18px; height:18px; margin:0 6px; } .diary-edit textarea { min-height:12em; resize:vertical; line-height:1.6; }
+  .d-month { list-style:none; padding:0; margin:0; display:flex; flex-direction:column; }
+  .d-month li { padding:12px 0; border-top:1px solid var(--line); cursor:pointer; } .d-month li:first-child { border-top:0; padding-top:4px; }
+  .d-month li[aria-current="true"] .d-entry-head b { color:var(--accent); } .d-month li.empty { cursor:default; color:var(--muted); font-size:0.882rem; }
+  .d-entry-head { display:flex; align-items:center; gap:8px; } .d-entry-head small { color:var(--muted); font-size:0.765rem; }
+  .d-month p { margin:6px 0 0; white-space:pre-wrap; line-height:1.6; font-size:0.941rem; } .diary-edit textarea { min-height:12em; resize:vertical; line-height:1.6; }
   .d-state { margin:6px 2px 0; min-height:1.2em; } .dash-diary { display:block; width:100%; text-align:left; background:none; padding:0; }
   .dash-diary p { margin:4px 0 0; color:var(--muted); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
   /* 키보드(특히 높이가 큰 서드파티 키보드)가 올라오면 입력 창도 키보드 위로 */
@@ -948,6 +966,7 @@
   <symbol id="i-move" viewBox="0 0 24 24"><path d="M4 12h14M13 6l6 6-6 6"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></symbol>
   <symbol id="i-s-notice" viewBox="0 0 24 24"><path d="M4 10v4a1 1 0 0 0 1 1h2l6 4V5L7 9H5a1 1 0 0 0-1 1z"/><path d="M16.5 9a4 4 0 0 1 0 6M8 15l1 5"/></symbol>
+  <symbol id="i-s-diary" viewBox="0 0 24 24"><path d="M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6z"/><path d="M6 3v18"/><path d="M10 8h5M10 12h5"/></symbol>
   <symbol id="i-s-habit" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/></symbol>
   <symbol id="i-l-book" viewBox="0 0 24 24"><path d="M3 5c3-1 6-1 9 1 3-2 6-2 9-1v14c-3-1-6-1-9 1-3-2-6-2-9-1z"/><path d="M12 6v14"/></symbol>
   <symbol id="i-l-buy" viewBox="0 0 24 24"><path d="M3 4h2l2.5 11h11L21 7H6.5"/><circle cx="9" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/></symbol>
@@ -965,7 +984,6 @@
 <header>
   <button id="menuBtn" class="icon-btn" aria-label="메뉴 열기"><svg class="i"><use href="#i-menu"/></svg></button>
   <h1 id="appTitle">가계부</h1>
-  <button id="reload" class="icon-btn" aria-label="시트에서 새로고침"><svg class="i"><use href="#i-sync"/></svg></button>
   <button id="openSettings" class="icon-btn" aria-label="설정"><svg class="i"><use href="#i-gear"/></svg></button>
 </header>
 <div class="month-row" id="monthRow">
@@ -1065,6 +1083,7 @@
     <div class="dash-hi"><small id="dashDate"></small><h2 id="dashHi"></h2></div>
     <div class="dash-actions"><button data-go="book" data-new-book>독서 기록 추가</button><button data-go="friends">친구네 집 보기</button></div>
     <div class="card" id="dashShared" hidden><h2>함께한 기록</h2><ul id="dashSharedList" class="tx dash-list"></ul></div>
+    <div class="dash-tiles" id="dashTiles"></div>
     <div class="card dash-habit" id="dashHabit"></div>
     <div class="card" id="dashDiary" hidden></div>
     <div class="card" id="dashBook"></div>
@@ -1092,14 +1111,18 @@
     <p class="hint" id="nVer" style="text-align:center"></p>
   </section>
   <section id="v-diary" hidden>
-    <div class="card diary-edit">
-      <div class="hmon"><button type="button" id="dPrev" class="icon-btn" aria-label="전날">‹</button><b id="dDate"></b><button type="button" id="dNext" class="icon-btn" aria-label="다음날">›</button></div>
+    <div class="card hcal">
+      <div class="hmon"><button type="button" id="dPrev" class="icon-btn" aria-label="이전 달">‹</button><b id="dMonth"></b><button type="button" id="dNext" class="icon-btn" aria-label="다음 달">›</button></div>
+      <div class="cal-week" aria-hidden="true"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div>
+      <div id="dGrid" class="cal hgrid" role="grid" aria-label="일기 달력"></div>
+    </div>
+    <div class="card diary-edit" id="dEditCard">
+      <h2 id="dDate"></h2>
       <div id="dMood" class="d-mood" role="group" aria-label="오늘 기분"></div>
       <textarea id="dText" rows="9" maxlength="20000" placeholder="오늘 하루는 어땠나요?" aria-label="일기"></textarea>
       <p id="dState" class="hint d-state" aria-live="polite"></p>
     </div>
-    <div class="card"><h2>지난 일기</h2><ul id="dList" class="tx dash-list"></ul></div>
-    <p class="hint" style="text-align:center">🔒 일기는 나만 볼 수 있어요 · 친구에게 보이지 않아요</p>
+    <div class="card"><h2 id="dMonthTitle"></h2><ul id="dList" class="d-month"></ul></div>
   </section>
   <section id="v-habit" hidden>
     <div class="card hcal">
@@ -1124,6 +1147,7 @@
       <div id="lViews" class="seg lviews" role="group" aria-label="보기 방식" hidden>
         <button type="button" data-v="flow">커버플로우</button><button type="button" data-v="grid">카드</button><button type="button" data-v="list">목록</button>
       </div>
+      <div id="lGenre" class="dash-chips l-genre" role="group" aria-label="분류로 보기" hidden></div>
     </div>
     <p id="lNotice" class="l-notice" hidden></p>
     <div id="lStats" class="card lstats" hidden></div>

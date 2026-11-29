@@ -18,17 +18,19 @@ http.createServer((q, r) => { const f = path.join(ROOT, q.url.split('?')[0] === 
   await p.goto('http://localhost:8783/'); await p.waitForTimeout(800);
   await p.click('#menuBtn'); await p.click('#menuList [data-sec=habit]'); await p.waitForSelector('#hList .hcheck');
   assert.equal(await p.locator('#hList li').count(), 2, 'only 절주·운동'); assert.equal(await p.textContent('#hRest'), '');
-  assert.equal(await p.textContent('#hInfo'), '오늘 1/2 완료');
-  assert(/🔥 3일 연속/.test(await p.textContent('#hList li:nth-child(1)')), 'streak counts back over today');
+  // 절주는 체크 = 마신 날: 오늘 안 마셨으니 달성, 어제 마셔서 연속은 오늘 하루
+  assert.equal(await p.textContent('#hInfo'), '오늘 2/2 달성 · 절주는 마신 날만 체크');
+  assert(/🔥 1일 연속 안 마심 · 마신 날 167일/.test(await p.textContent('#hList li:nth-child(1)')), 'not drinking counts');
   assert(/🔥 2일 연속/.test(await p.textContent('#hList li:nth-child(2)')));
   await p.screenshot({ path: S + '/habit.png' });
   await p.click('#hList li:nth-child(1) .hcheck'); await p.waitForTimeout(300);
   assert.deepEqual(posts.at(-1), { action: 'habitCheck', habitId: 'a'.repeat(24), stamp: st(0), done: true, token: 't' });
-  assert.equal(await p.textContent('#hInfo'), '오늘 2/2 완료'); assert(/4일 연속 · 총 168일/.test(await p.textContent('#hList li:nth-child(1)')));
+  assert.equal(await p.textContent('#hInfo'), '오늘 1/2 달성 · 절주는 마신 날만 체크', 'checking 절주 (drank) lowers the rate');
+  assert(!/연속/.test(await p.textContent('#hList li:nth-child(1)')) && /마신 날 168일/.test(await p.textContent('#hList li:nth-child(1)')));
   const yd = new Date(t - 864e5).toISOString().slice(0, 10);
   const h0 = await p.evaluate(() => document.querySelector('#hClip').offsetHeight);
   assert(h0 < 80, 'folded to one week: ' + h0);
-  assert.equal(await p.locator('#hGrid button.today .hdots i.on').count(), 2, 'both colored today');
+  assert.equal(await p.locator('#hGrid button.today .hdots i.on').count(), 1, 'only the achieved one is colored (drank today)');
   assert.equal(await p.getAttribute('#hGrid button.today .hdots i:first-child', 'style'), '--c:#F18BEC');
   await p.click('#hGrab'); await p.waitForTimeout(400);
   const h1 = await p.evaluate(() => document.querySelector('#hClip').offsetHeight); assert(h1 > 200, 'expanded month: ' + h1);
@@ -36,10 +38,10 @@ http.createServer((q, r) => { const f = path.join(ROOT, q.url.split('?')[0] === 
   await p.click('#hPrev'); assert(/년/.test(await p.textContent('#hMonth'))); await p.click('#hNext');
   assert.equal(await p.isDisabled('#hNext'), true);
   await p.click(`#hGrid [data-d="${yd}"]`); // 어제
-  assert.equal(await p.textContent('#hInfo'), '11월 15일 2/2 완료'.replace(/\d+월 \d+일/, `${+yd.slice(5, 7)}월 ${+yd.slice(8)}일`));
+  assert.equal(await p.textContent('#hInfo'), '11월 15일 1/2 달성 · 절주는 마신 날만 체크'.replace(/\d+월 \d+일/, `${+yd.slice(5, 7)}월 ${+yd.slice(8)}일`));
   await p.click('#hList li:nth-child(2) .hcheck'); await p.waitForTimeout(300);
   assert.deepEqual(posts.at(-1).done, false); assert.equal(posts.at(-1).stamp, st(1));
-  await p.click('#reload'); await p.waitForTimeout(500);
+  await p.evaluate(() => doReload()); await p.waitForTimeout(500);
   // 줄을 누르면 1년 잔디: 53주 전 일요일 ~ 오늘, 체크한 날은 진한 칸
   const n0 = posts.length; await p.click('#hList li:nth-child(1) div'); await p.waitForSelector('#hDetail[open]');
   assert.equal(posts.length, n0, 'opening detail does not check');
