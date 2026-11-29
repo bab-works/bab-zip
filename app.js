@@ -1,5 +1,5 @@
 const $ = s => document.querySelector(s);
-const APP_VERSION = 'gagyebu-v114'; // sw.js의 CACHE와 같아야 함 (tests/version.js가 확인)
+const APP_VERSION = 'gagyebu-v115'; // sw.js의 CACHE와 같아야 함 (tests/version.js가 확인)
 // 터치로 연 창의 자동 포커스와 키보드로 이동한 위치를 구분한다.
 document.addEventListener('pointerdown', () => {
   document.documentElement.classList.add('pointer-focus');
@@ -1083,6 +1083,23 @@ $('#prefEmail').addEventListener('click', async () => {
   if (!v || v === me.email && me.emailOk) return;
   try { const r = await api({ action: 'setEmail', email: v }); me.email = r.email; me.emailOk = false; store.set('me', me); openPrefs(); toast('확인 메일을 보냈어요 · 메일의 링크를 눌러 주세요'); }
   catch (err) { toast(err.message.replace(/^입력값 오류:?\s*/, '')); }
+});
+// 홈 화면 위젯(Scriptable): 위젯 전용 열쇠를 만들어 코드에 넣어 복사. 이 창을 연 동안엔 같은 열쇠
+let widgetKey = '';
+$('#prefWidget').addEventListener('click', () => { widgetKey = ''; $('#widgetMsg').textContent = ''; $('#widgetSheet').showModal(); });
+$('#widgetSheet [data-close]').addEventListener('click', () => $('#widgetSheet').close());
+$('#widgetSheet').addEventListener('click', async e => {
+  const kind = e.target.closest('[data-widget]')?.dataset.widget; if (!kind) return;
+  try {
+    if (!widgetKey) {
+      if (!(await ask('위젯 열쇠를 새로 만들어요.\n전에 만든 위젯이 있다면 새 코드로 바꿔야 해요.', { ok: '만들기' }))) return;
+      widgetKey = (await api({ action: 'widgetKey' })).key;
+      if (!/^wk\./.test(widgetKey || '')) throw new Error('지금은 만들 수 없어요 · 잠시 후 다시 해 주세요');
+    }
+    const code = (await (await fetch(`widget/${kind}.js`, { cache: 'no-store' })).text()).replace("const KEY = '여기에-위젯-열쇠';", `const KEY = '${widgetKey}';`);
+    await navigator.clipboard.writeText(code);
+    $('#widgetMsg').textContent = `「${e.target.textContent}」 코드를 복사했어요 · Scriptable에 붙여넣어 주세요`;
+  } catch (err) { widgetKey = ''; $('#widgetMsg').textContent = ''; toast(err.message.replace(/^입력값 오류:?\s*/, '')); }
 });
 // 로그인·초대 확인은 토큰 없이 시트에 보냄
 async function pub(body, url = cfg.url || SHEET_URL) {

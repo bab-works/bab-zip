@@ -11,7 +11,7 @@ http.createServer((q, r) => { const f = path.join(__dirname, '..', q.url.split('
       if (q.method() === 'POST') {
         const o = JSON.parse(q.postData()); sheet.push(o);
         body = o.action === 'redeem' ? { ok: true, signup: true, name: '민지' } : o.action === 'setPassword' ? (o.current === 'old-pass-1' ? { ok: true, wrote: true, token: 'so.after' } : { ok: false, error: '입력값 오류: 지금 비밀번호가 맞지 않아요' })
-          : o.action === 'setEmail' ? { ok: true, wrote: true, email: o.email, emailOk: false } : { ok: true, wrote: true };
+          : o.action === 'setEmail' ? { ok: true, wrote: true, email: o.email, emailOk: false } : o.action === 'widgetKey' ? { ok: true, wrote: true, key: 'wk.test-key' } : { ok: true, wrote: true };
       } else body = /what=me/.test(q.url()) ? { ok: true, role: 'owner', name: '서현', email: '', emailOk: false } : { ok: true, items: [], meta: { cats: [], budgets: {}, payments: [], rules: [], recurring: [] }, lists: {}, habits: [] };
       rt.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
     });
@@ -71,5 +71,13 @@ http.createServer((q, r) => { const f = path.join(__dirname, '..', q.url.split('
   await p.click('#prefEmail'); await p.waitForTimeout(400);
   assert.equal(sheet.filter(o => o.action === 'setEmail').at(-1).email, 'seo@example.com');
   assert.match(await p.textContent('#prefEmailVal'), /seo@example\.com · 확인 전/);
+  // 7) 홈 화면 위젯: 위젯 전용 열쇠를 만들어 코드에 넣어 복사 (한 번 연 동안엔 같은 열쇠)
+  await p.evaluate(() => { window.__copied = []; navigator.clipboard.writeText = t => { window.__copied.push(t); return Promise.resolve(); }; });
+  await p.waitForSelector('#prefs[open]'); await p.click('#prefWidget'); await p.waitForSelector('#widgetSheet[open]');
+  await p.click('[data-widget=today]'); await p.waitForTimeout(500); await p.click('[data-widget=cards]'); await p.waitForTimeout(500);
+  const copied = await p.evaluate(() => window.__copied);
+  assert.equal(copied.length, 2); assert.ok(copied.every(c => c.includes("const KEY = 'wk.test-key';")) && /오늘 쓴 돈/.test(copied[0]) && /카드 실적/.test(copied[1]));
+  assert.equal(sheet.filter(o => o.action === 'widgetKey').length, 1, 'one key per visit');
+  assert.match(await p.textContent('#widgetMsg'), /카드 실적.*복사했어요/);
   console.log('MAIL UI OK'); await b.close(); process.exit(0);
 });

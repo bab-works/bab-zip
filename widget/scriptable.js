@@ -1,8 +1,8 @@
 // BAB:ZIP 잠금화면·홈화면 위젯 (아이폰 무료 앱 「Scriptable」용)
 // 오늘 지출 · 이번 달 지출 · 남은 예산을 보여 주고, 누르면 지출 입력 화면을 열어요.
-// TOKEN 에 앱 비밀번호를 넣으세요 (이 파일을 다른 사람과 공유하지 마세요)
-const TOKEN = '여기에-앱-비밀번호';
-const API = 'https://script.google.com/macros/s/AKfycbzZWDgLW1AFlZbCGTgzWH0uZAs660hNJOh4YHzyqXFu4kZtyzUP_VWOBzj0T5PDBtxM/exec';
+// 앱 설정 → 「홈 화면 위젯」에서 코드를 복사하면 KEY가 채워져 있어요 (위젯 전용 열쇠: 요약만 볼 수 있어요. 공유하지 마세요)
+const KEY = '여기에-위젯-열쇠';
+const API = 'https://bab-zip-friends.tjdghks1119.workers.dev/';
 const APP = 'https://bab-works.github.io/bab-zip/?add=1';
 // 위젯을 누르면 홈 화면 앱(BAB:ZIP)으로 열기: 단축어 앱에 「앱 열기 → BAB:ZIP」 단축어를 만들고 그 이름을 적으세요. 비우면 사파리로 열려요
 const SHORTCUT = 'BAB:ZIP 열기';
@@ -10,7 +10,7 @@ const SHORTCUT = 'BAB:ZIP 열기';
 const won = n => Math.round(n).toLocaleString('ko-KR');
 const short = n => Math.abs(n) >= 1e4 ? `${Math.round(n / 1e3) / 10}만` : won(n); // 좁은 칸용: 52.4만
 let d;
-try { d = await new Request(`${API}?token=${encodeURIComponent(TOKEN)}&what=summary`).loadJSON(); }
+try { const q = new Request(API); q.method = 'POST'; q.headers = { Authorization: 'Bearer ' + KEY }; q.body = JSON.stringify({ what: 'summary' }); d = await q.loadJSON(); }
 catch (e) { d = { ok: false, error: '연결 안 됨' }; }
 
 const fam = config.widgetFamily || 'accessoryRectangular';

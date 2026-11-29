@@ -449,6 +449,14 @@ try {
   // 위젯 요약
   const sm = await call({ what: "summary" }, ownerT);
   assert.equal(sm.cards[0].name, "현대카드"); assert.equal(sm.budget, 450000);
+  // 홈 화면 위젯 열쇠: 주인만 만들고, 요약만 읽힘. 새로 만들면 예전 것은 끝
+  assert.equal((await request({ action: "widgetKey" }, a.tok)).ok, false, "friends cannot make a widget key");
+  const wk1 = (await call({ action: "widgetKey" }, ownerT)).key; assert.match(wk1, /^wk\.[\w-]{43}$/);
+  assert.equal((await call({ what: "summary" }, wk1)).budget, 450000);
+  for (const body of [{ what: "ledger" }, { what: "me" }, { action: "save", item }, { action: "widgetKey" }, { what: "summary", action: "delete", id: "t1" }])
+    assert.equal((await request(body, wk1)).ok, false, "widget key reads the summary only");
+  const wk2 = (await call({ action: "widgetKey" }, ownerT)).key;
+  assert.equal((await request({ what: "summary" }, wk1)).ok, false, "a new key ends the old one"); assert.equal((await call({ what: "summary" }, wk2)).ok, true);
   // 시트 백업: 바뀐 게 없으면 줄을 안 보냄
   const ex = await call({ what: "ledgerExport" }, bridge);
   assert.ok(ex.rows.length >= 5 && ex.rows[0].id === "t1" && ex.rows[0].orig === "원본");

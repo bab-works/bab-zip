@@ -23,7 +23,7 @@ AI 코딩 도우미(Codex, Claude 등)가 이 저장소를 고칠 때 먼저 읽
 | `guide/` | 「홈 화면에 추가」 안내 그림(`node guide/make.js`로 다시 만듦) |
 | `tests/` | Playwright 테스트(아래 4번) |
 | `push/worker.js` | 알림 서버(클라우드플레어 워커, 아직 미사용: `PUSH_URL`이 빈 값) |
-| `widget/scriptable.js`, `widget/today.js`, `widget/cards.js` | 아이폰 Scriptable 위젯(요약·오늘 쓴 돈·카드 실적). 모두 `what=summary`를 읽음. `tests/widgets.js`가 가짜 Scriptable로 크기별 확인 |
+| `widget/scriptable.js`, `widget/today.js`, `widget/cards.js` | 아이폰 Scriptable 위젯(요약·오늘 쓴 돈·카드 실적). 친구 서버에 `Authorization: Bearer wk.…`(위젯 열쇠)로 `what=summary`만 읽음. 앱 설정 「홈 화면 위젯」이 열쇠를 만들어 `KEY` 자리에 넣고 코드를 복사해 줌(새로 만들면 예전 열쇠는 끝). `tests/widgets.js`가 가짜 Scriptable로 크기별 확인 |
 
 ## 3. 꼭 지킬 것 (보안·개인정보)
 
@@ -156,7 +156,7 @@ AI 코딩 도우미(Codex, Claude 등)가 이 저장소를 고칠 때 먼저 읽
     - 서버 거래가 시트보다 10% 넘게 적으면 덮지 않고 멈춘다. 바로 백업하려면 편집기에서 `ledgerBackupNow`를 실행한다.
     - **시트 「거래」 탭을 손으로 고치면 다음 백업 때 덮어써진다.** 거래는 앱에서 고친다.
   - **되돌리기:** `LEDGER_TARGET_='sheet'`로 배포하면, 다음에 열 때 D1 → 시트로 마지막 백업을 하고 Worker를 끄고 시트가 다시 원본이 된다.
-  - **남은 것:** 위젯(`widget/*.js`)은 아직 `?token=비밀번호&what=summary`라서 2027-01-01부터 안 된다. 위젯 전용 읽기 키가 필요하다.
+  - 위젯은 위젯 전용 열쇠(`wk.`, D1 `ledger_meta.widgetKey`에 해시만)로 요약만 읽는다(v115).
 - **3단계 · 미리알림 웹훅:** 단축어가 친구 서버(Worker)로 바로 보냄. 단축어 전용 키(바꿀 수 있게), 같은 알림 두 번 와도 한 번만 저장(중복 방지 키), 금액·날짜 검사. 단축어는 주소·키만 바꾸면 되게 지금 보내는 데이터 모양을 그대로 받는다.
 - **4단계 · 가입·비밀번호 변경/찾기·이메일 — 완료(v114).**
   - **메일 발송:** Resend(도쿄 지역)로 `no-reply@habit-tracker.party`에서 보낸다. 키는 깃허브 비밀값 `RESEND_API_KEY` → Worker secret.

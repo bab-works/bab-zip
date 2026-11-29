@@ -197,7 +197,7 @@ async function smsHook(env, request) {
 // ── 가계부 (주인 전용, 2단계): 전환(active) 뒤엔 D1이 원본, 구글 시트는 한 시간마다 채우는 백업 ──
 // 시트 Code.gs와 같은 규칙: 저장 검사(check_), 결제유형(카테고리 H:I), 할부 진행(L열 수식), 반복(runRecurring_), 문자(smsTx_), 위젯 요약(summary_)
 const TYPES = ["지출", "수입", "환불", "이체"];
-const LEDGER_READ = ["ledger", "summary"], LEDGER_WRITE = ["save", "delete", "recSave", "recDelete", "budget", "cardGoal"];
+const LEDGER_READ = ["ledger", "summary"], LEDGER_WRITE = ["save", "delete", "recSave", "recDelete", "budget", "cardGoal", "widgetKey"];
 const LEDGER_SERVICE = ["ledgerImport", "ledgerVerify", "ledgerActivate", "ledgerDeactivate", "ledgerMeta", "ledgerExport"];
 const kst = () => new Date(Date.now() + 9 * 3600e3).toISOString(); // "2026-11-27T16:00…" (한국 시간)
 const nextMonth = (m) => { const [y, mo] = m.split("-").map(Number); return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, "0")}`; };
@@ -311,6 +311,12 @@ async function ledger(env, b, service) {
     return { ver: m.ver || 0, active: !!m.active, rows: (await sql("SELECT id,date,time,type,major,minor,content,pay,amount,memo,orig,inst FROM ledger_tx ORDER BY seq").all()).results, meta: publicMeta(m), budgetMajors: m.budgetMajors || [] };
   }
   check(m.active, "가계부를 옮기는 중이에요 · 잠시 후 다시 해 주세요");
+  // 홈 화면 위젯 열쇠: 요약(what=summary)만 읽을 수 있음. 새로 만들면 예전 열쇠는 바로 끝. 열쇠 원문은 저장 안 함
+  if (action === "widgetKey") {
+    const key = "wk." + b64u(crypto.getRandomValues(new Uint8Array(32)));
+    await env.DB.batch([metaSet(env, "widgetKey", await sha256hex(key))]);
+    return { wrote: true, key };
+  }
   if (LEDGER_WRITE.includes(action)) {
     const batch = [];
     if (action === "save") batch.push(upsertTx(env, txIn(b.item)));
@@ -566,6 +572,11 @@ async function dispatch(env, b, authorization, ip = "") {
     return {};
   }
   const token = String(b.token || "");
+  if (/^wk\./.test(token)) { // 위젯 열쇠: 요약만
+    const m = await metaAll(env);
+    check(!action && b.what === "summary" && m.widgetKey && (await sha256hex(token)) === m.widgetKey, "위젯 열쇠가 맞지 않아요 · 앱 설정에서 새로 만들어 주세요");
+    return ledger(env, { what: "summary" }, false);
+  }
   const me = service
     ? await sql("SELECT id,name FROM accounts WHERE id='owner'").first()
     : /^s[fo]\./.test(token)

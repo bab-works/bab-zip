@@ -1,16 +1,16 @@
 // 하트 「카드 실적」 위젯 (아이폰 무료 앱 「Scriptable」용)
 // 롯데·현대·국민카드의 이번 달 사용액과, 실적까지 얼마 남았는지 보여 줘요.
 // 실적 금액은 앱 가계부 홈의 「카드 실적」에서 카드를 눌러 정해요.
-// TOKEN 에 앱 비밀번호를 넣으세요 (이 파일을 다른 사람과 공유하지 마세요)
-const TOKEN = '여기에-앱-비밀번호';
-const API = 'https://script.google.com/macros/s/AKfycbzZWDgLW1AFlZbCGTgzWH0uZAs660hNJOh4YHzyqXFu4kZtyzUP_VWOBzj0T5PDBtxM/exec';
+// 앱 설정 → 「홈 화면 위젯」에서 코드를 복사하면 KEY가 채워져 있어요 (위젯 전용 열쇠: 요약만 볼 수 있어요. 공유하지 마세요)
+const KEY = '여기에-위젯-열쇠';
+const API = 'https://bab-zip-friends.tjdghks1119.workers.dev/';
 const APP = 'https://bab-works.github.io/bab-zip/';
 
 const won = n => Math.round(n).toLocaleString('ko-KR');
 const man = n => Math.abs(n) >= 1e4 ? `${Math.round(n / 1e3) / 10}만` : won(n); // 좁은 칸용: 18.2만
 const brand = name => name.replace(/카드$/, ''); // 롯데카드 → 롯데
 let d;
-try { d = await new Request(`${API}?token=${encodeURIComponent(TOKEN)}&what=summary`).loadJSON(); }
+try { const q = new Request(API); q.method = 'POST'; q.headers = { Authorization: 'Bearer ' + KEY }; q.body = JSON.stringify({ what: 'summary' }); d = await q.loadJSON(); }
 catch (e) { d = { ok: false, error: '연결 안 됨' }; }
 
 const fam = config.widgetFamily || 'medium';

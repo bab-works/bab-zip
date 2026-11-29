@@ -11,7 +11,9 @@ const run = async (file, family, summary) => {
   class Path { addRoundedRect() {} }
   const g = { ListWidget, Color, DrawContext, Path, Rect: class {}, Size: class {}, LinearGradient: class {},
     Font: { boldRoundedSystemFont: s => ({ s }), mediumRoundedSystemFont: s => ({ s }), systemFont: s => ({ s }) },
-    Request: class { constructor(u) { this.u = u; } async loadJSON() { if (!summary) throw new Error('offline'); assert.match(this.u, /what=summary/); return summary; } },
+    Request: class { constructor(u) { this.u = u; } async loadJSON() { // 위젯 열쇠는 주소가 아니라 헤더로, 요약만
+      if (!summary) throw new Error('offline'); assert.equal(this.u, 'https://bab-zip-friends.tjdghks1119.workers.dev/'); assert.equal(this.method, 'POST');
+      assert.equal(this.headers.Authorization, 'Bearer 여기에-위젯-열쇠'); assert.deepEqual(JSON.parse(this.body), { what: 'summary' }); return summary; } },
     config: { widgetFamily: family, runsInWidget: true }, Script: { setWidget: w => { out = w; }, complete() {} } };
   const src = fs.readFileSync(path.join(__dirname, '..', 'widget', file), 'utf8');
   await new Function(...Object.keys(g), `return (async () => {${src}\n})();`)(...Object.values(g));

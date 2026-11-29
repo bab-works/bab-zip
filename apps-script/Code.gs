@@ -840,7 +840,7 @@ function summary_() {
 // LEDGER_TARGET_ = 'd1': 주인이 가계부를 처음 열 때 한 번 옮기고(건수·합계가 맞을 때만) 켬
 // 되돌리기: 'sheet'로 바꿔 배포 → 다음에 열 때 D1 → 시트로 마지막 백업 후 시트가 다시 원본
 const LEDGER_TARGET_ = 'd1';
-const LEDGER_ACTS_ = ['save', 'delete', 'recSave', 'recDelete', 'budget', 'cardGoal'];
+const LEDGER_ACTS_ = ['save', 'delete', 'recSave', 'recDelete', 'budget', 'cardGoal', 'widgetKey'];
 const ledgerMode_ = () => props_().getProperty('LEDGER_MODE') || 'sheet';
 const ledgerOn_ = () => ledgerMode_() === 'd1' && LEDGER_TARGET_ === 'd1';
 function ledgerSwitch_() {

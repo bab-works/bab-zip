@@ -1,14 +1,14 @@
 // 하트 「오늘 쓴 돈」 위젯 (아이폰 무료 앱 「Scriptable」용)
 // 오늘 쓴 돈을 크게, 오늘 써도 되는 돈(남은 예산 ÷ 남은 날)과 비교해 색으로 알려 줘요:
 //   초록 = 여유 (70% 미만) · 주황 = 거의 다 씀 (70~100%) · 빨강 = 넘음
-// TOKEN 에 앱 비밀번호를 넣으세요 (이 파일을 다른 사람과 공유하지 마세요)
-const TOKEN = '여기에-앱-비밀번호';
-const API = 'https://script.google.com/macros/s/AKfycbzZWDgLW1AFlZbCGTgzWH0uZAs660hNJOh4YHzyqXFu4kZtyzUP_VWOBzj0T5PDBtxM/exec';
+// 앱 설정 → 「홈 화면 위젯」에서 코드를 복사하면 KEY가 채워져 있어요 (위젯 전용 열쇠: 요약만 볼 수 있어요. 공유하지 마세요)
+const KEY = '여기에-위젯-열쇠';
+const API = 'https://bab-zip-friends.tjdghks1119.workers.dev/';
 const APP = 'https://bab-works.github.io/bab-zip/?add=1';
 
 const won = n => Math.round(n).toLocaleString('ko-KR');
 let d;
-try { d = await new Request(`${API}?token=${encodeURIComponent(TOKEN)}&what=summary`).loadJSON(); }
+try { const q = new Request(API); q.method = 'POST'; q.headers = { Authorization: 'Bearer ' + KEY }; q.body = JSON.stringify({ what: 'summary' }); d = await q.loadJSON(); }
 catch (e) { d = { ok: false, error: '연결 안 됨' }; }
 
 const fam = config.widgetFamily || 'small';
