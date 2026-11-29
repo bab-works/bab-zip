@@ -909,7 +909,7 @@ function ledgerBackup_() {
   if (Array.isArray(r.diary)) { // 일기 탭 (주인 시트에만)
     const ds = tab_('일기', ['날짜', '기분', '일기']);
     if (ds.getLastRow() > 1) ds.getRange(2, 1, ds.getLastRow() - 1, 3).clearContent();
-    if (r.diary.length) ds.getRange(2, 1, r.diary.length, 3).setValues(r.diary.map(x => [x.date, x.mood, txt_(x.text, 20000)]));
+    if (r.diary.length) ds.getRange(2, 1, r.diary.length, 3).setValues(r.diary.map(x => [x.date, { '😫': '지침', '😕': '아쉬움', '😐': '그럭저럭', '🙂': '좋음', '😍': '최고' }[x.mood] || '', txt_(x.text, 20000)]));
   }
   p.setProperty('LEDGER_BACKUP_VER', String(r.ver));
   return n;

@@ -1,5 +1,5 @@
 const $ = s => document.querySelector(s);
-const APP_VERSION = 'gagyebu-v116'; // sw.js의 CACHE와 같아야 함 (tests/version.js가 확인)
+const APP_VERSION = 'gagyebu-v117'; // sw.js의 CACHE와 같아야 함 (tests/version.js가 확인)
 // 터치로 연 창의 자동 포커스와 키보드로 이동한 위치를 구분한다.
 document.addEventListener('pointerdown', () => {
   document.documentElement.classList.add('pointer-focus');
@@ -1799,14 +1799,18 @@ function setSection(k) {
 // ── 일기 (주인만): 날짜마다 한 편 · 기분(취미 평가와 같은 이모지) + 글. 친구 서버에 바로 저장, 쓰다 멈추면 1초 뒤 자동 저장 ──
 let diary = store.get('diary', []), dDay = localISO().slice(0, 10), dTimer = 0;
 const diaryOf = d => diary.find(x => x.date === d) || { date: d, mood: '', text: '' };
+// 기분: 색 + 한 단어로 보여 줌 (저장 값은 예전 그대로 이모지 5단계라 이미 쓴 일기도 그대로)
+const MOODS = [['😫', '지침', '#6b7cff'], ['😕', '아쉬움', '#5ac8fa'], ['😐', '그럭저럭', '#a3acb9'], ['🙂', '좋음', '#34c77b'], ['😍', '최고', '#ff9f45']];
+const moodOf = v => MOODS.find(m => m[0] === v);
+const moodDot = v => { const m = moodOf(v); return m ? `<span class="m-dot" style="--c:${m[2]}" aria-label="기분 ${m[1]}"></span>` : '<span class="m-dot none" aria-hidden="true"></span>'; };
 const dLabel = iso => { const d = new Date(iso + 'T12:00:00'), t = localISO().slice(0, 10); return `${d.getMonth() + 1}월 ${d.getDate()}일 ${WEEK[d.getDay()]}요일${iso === t ? ' · 오늘' : iso === isoAdd(t, -1) ? ' · 어제' : ''}`; };
 function renderDiary() {
   const e = diaryOf(dDay), today = localISO().slice(0, 10);
   $('#dDate').textContent = dLabel(dDay); $('#dNext').disabled = dDay >= today;
-  $('#dMood').innerHTML = RATE.map(([v, n]) => `<button type="button" data-mood="${v}" aria-pressed="${e.mood === v}" aria-label="${esc(n)}"><span>${v}</span></button>`).join('');
+  $('#dMood').innerHTML = MOODS.map(([v, n, c]) => `<button type="button" data-mood="${v}" aria-pressed="${e.mood === v}" style="--c:${c}"><i aria-hidden="true"></i>${n}</button>`).join('');
   if (document.activeElement !== $('#dText')) $('#dText').value = e.text;
   const past = diary.filter(x => x.text.trim() || x.mood).sort((a, b) => b.date.localeCompare(a.date));
-  $('#dList').innerHTML = past.map(x => `<li data-day="${x.date}" aria-current="${x.date === dDay}"><span class="em">${esc(x.mood || '📔')}</span><div><span>${esc(x.text.trim().split('\n')[0].slice(0, 40) || '기분만 남겼어요')}</span><small>${esc(dLabel(x.date))}</small></div></li>`).join('')
+  $('#dList').innerHTML = past.map(x => `<li data-day="${x.date}" aria-current="${x.date === dDay}">${moodDot(x.mood)}<div><span>${esc(x.text.trim().split('\n')[0].slice(0, 40) || '기분만 남겼어요')}</span><small>${esc(dLabel(x.date))}</small></div></li>`).join('')
     || '<li class="empty">아직 일기가 없어요 · 위에 오늘 하루를 적어 봐요</li>';
 }
 async function refreshDiary() {
@@ -1998,7 +2002,7 @@ function renderDash() {
   if (!$('#dashDiary').hidden) {
     const e = diaryOf(today);
     $('#dashDiary').innerHTML = `<h2>오늘의 일기</h2><button type="button" class="dash-diary" data-go="diary">${e.text.trim() || e.mood
-      ? `<b>${esc(e.mood || '📔')} ${esc(e.text.trim().split('\n')[0].slice(0, 40) || '기분만 남겼어요')}</b><p>${esc(e.text.trim().split('\n').slice(1).join(' '))}</p>`
+      ? `<b>${moodOf(e.mood) ? `${moodDot(e.mood)} ${moodOf(e.mood)[1]} · ` : ''}${esc(e.text.trim().split('\n')[0].slice(0, 40) || '기분만 남겼어요')}</b><p>${esc(e.text.trim().split('\n').slice(1).join(' '))}</p>`
       : '<span class="hint">오늘 하루는 어땠나요? 눌러서 적어 봐요</span>'}</button>`;
   }
   // 읽는 책 + 올해 목표

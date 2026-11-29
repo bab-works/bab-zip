@@ -98,7 +98,7 @@ server.rows = [{ id: 'k1', date: '2026-11-01', time: '', type: '지출', major: 
 ctx.ledgerTick();
 assert.deepEqual(tx.d[1].slice(0, 6), ['2026-11-01', '', '지출', '=위험', '', '새 줄']); assert.equal(tx.cell(2, 7), '=f', 'formula column untouched');
 assert.deepEqual([tx.cell(3, 8), tx.cell(3, 9), tx.cell(3, 10), tx.cell(3, 11), tx.cell(3, 12), tx.cell(3, 16)], ['', 9, 'm', 'o', 2, 'k2']);
-assert.deepEqual(tabs.일기.d.slice(0, 2), [['날짜', '기분', '일기'], ['2026-11-01', '🙂', '=가짜 일기']], 'diary backed up to its own tab');
+assert.deepEqual(tabs.일기.d.slice(0, 2), [['날짜', '기분', '일기'], ['2026-11-01', '좋음', '=가짜 일기']], 'diary backed up to its own tab');
 assert.equal(tabs.카테고리.cell(2, 5), 250000); assert.equal(tabs.반복.cell(2, 11), '2026-12'); assert.match(props.CARD_GOALS, /현대카드/);
 assert.ok(calls.some(c => c.b.action === 'ledgerMeta'), 'categories pushed to the server');
 const writes = () => tx.d.map(x => x.join()).join('|'), before = writes(); server.rows = [];
