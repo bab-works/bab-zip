@@ -440,6 +440,26 @@ function boardSearch_(q) {
     .sort((a, b) => (flat(b.name) === k) - (flat(a.name) === k) || flat(b.name).startsWith(k) - flat(a.name).startsWith(k)).slice(0, 20); // 이름이 딱 맞는 것 먼저
 }
 
+// 머더미스터리: 머미록 공개 작품 검색 화면(/mysteries?q=, robots 허용 · /api는 안 씀) → [제목, 제작사, 인원, 시간, 포스터]
+// shortcut: 머미록 화면 구조(카드 HTML)가 바뀌면 빈 목록이 됨, 그때는 정규식만 고치기
+function mysteryParse_(html) {
+  const out = [], card = /<a[^>]*href="\/mysteries\/([0-9a-f-]{36})"[^>]*>([\s\S]*?)<\/a>/g, txt = s => String(s || '').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
+  let m;
+  while ((m = card.exec(html)) && out.length < 20) {
+    const c = m[2], img = (c.match(/<img[^>]*src="(https:\/\/[^"]+)"/) || [])[1] || '', name = txt((c.match(/<img[^>]*alt="([^"]*)"/) || [])[1] || (c.match(/truncate">([^<]+)</) || [])[1]);
+    const spans = [...c.matchAll(/<span class="[^"]*">([^<]+)<\/span>/g)].map(x => txt(x[1]));
+    if (!name) continue;
+    out.push({ name, maker: spans.find(s => !/^\d+(~\d+)?인$|^\d+분$|^\d+(\.\d+)?$/.test(s)) || '', players: spans.find(s => /인$/.test(s)) || '', time: spans.find(s => /분$/.test(s)) || '',
+      image: /^https:\/\/[\w.-]+\.supabase\.co\//.test(img) ? img : '', url: 'https://mummyrok.vercel.app/mysteries/' + m[1] });
+  }
+  return out;
+}
+function mysterySearch_(q) {
+  q = String(q || '').trim().slice(0, 40);
+  if (q.length < 1) return [];
+  const r = UrlFetchApp.fetch('https://mummyrok.vercel.app/mysteries?q=' + encodeURIComponent(q), { muteHttpExceptions: true, followRedirects: true, headers: { 'User-Agent': 'Mozilla/5.0 (habit-tracker.party; 하트 기록 앱)' } });
+  return r.getResponseCode() === 200 ? mysteryParse_(r.getContentText()) : [];
+}
 // 영화: 키노라이츠 공개 검색 화면(robots 허용)에 함께 실려 오는 결과 → [제목, 종류, 개봉 연도, 포스터]. 영화 먼저
 // shortcut: 키노라이츠 화면 구조가 바뀌면 빈 목록이 됨, 그때는 정규식만 고치기
 function movieSearch_(q) {
@@ -1043,7 +1063,7 @@ function doGet(e) {
   if(mode==='worker') {
     if(what==='movie') return out_(workerCall_({what,q:e.parameter.q,token:e.parameter.token},owner));
     if(what==='book') { const r=workerCall_({what,q:e.parameter.q,token:e.parameter.token},owner); if(r.ok && r.books) return out_(r); } // 카카오 도서, 안 되면 아래 알라딘
-    if(!owner && ['book','board','escape'].includes(what)) {
+    if(!owner && ['book','board','escape','mystery'].includes(what)) {
       const identity=workerCall_({what:'me',token:e.parameter.token},false);
       if(!identity.ok) return out_(identity);
       me={role:'friend',name:identity.name};
@@ -1064,9 +1084,10 @@ function doGet(e) {
       if (me.role === 'owner') ensureInvites_();
       return out_({ ok: true, ...(rotated && { token: rotated }), role: me.role, name: me.name, people: myPeople_(me), social: social_(me), friends: me.role === 'owner' ? friends_().map(f => ({ name: f.name, code: f.code, invite: f.invite })) : undefined });
     }
-    if (me.role === 'friend' && !['escape', 'book', 'board', 'movie', 'habits', 'lists', 'house'].includes(e.parameter.what)) return out_({ ok: false, error: '친구 코드로는 가계부를 볼 수 없어요' });
+    if (me.role === 'friend' && !['escape', 'book', 'board', 'mystery', 'movie', 'habits', 'lists', 'house'].includes(e.parameter.what)) return out_({ ok: false, error: '친구 코드로는 가계부를 볼 수 없어요' });
     if (e.parameter.what === 'summary') return out_(ledgerOn_() ? workerCall_({ what: 'summary' }, true) : summary_()); // 읽기만 해서 잠금 불필요
     if (e.parameter.what === 'escape') return out_({ ok: true, themes: escapeSearch_(e.parameter.q), ...escapeStatus_() }); // 방탈출 테마 검색 (목록 탭에서)
+    if (e.parameter.what === 'mystery') return out_({ ok: true, mysteries: cached_('QMM:' + String(e.parameter.q || '').trim().slice(0, 80), 21600, false, () => mysterySearch_(e.parameter.q)) }); // 머미록 머더미스터리
     if (e.parameter.what === 'board') return out_({ ok: true, games: cached_('QG2:' + String(e.parameter.q || '').trim().slice(0, 80), 21600, false, () => boardSearch_(e.parameter.q)) }); // 코리아보드게임즈 검색
     if (e.parameter.what === 'house') return out_({ ok: true, house: cached_('HS:' + keyOf_(me) + ':' + String(e.parameter.name || '').slice(0, 20), 300, e.parameter.fresh === '1', () => house_(me, e.parameter.name)) }); // 친구 집 놀러 가기
     if (e.parameter.what === 'movie') return out_({ ok: true, movies: cached_('QM2:' + String(e.parameter.q || '').trim().slice(0, 80), 21600, false, () => movieSearch_(e.parameter.q)) }); // 키노라이츠 검색

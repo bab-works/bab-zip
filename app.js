@@ -1,5 +1,5 @@
 const $ = s => document.querySelector(s);
-const APP_VERSION = 'gagyebu-v118'; // sw.js의 CACHE와 같아야 함 (tests/version.js가 확인)
+const APP_VERSION = 'gagyebu-v119'; // sw.js의 CACHE와 같아야 함 (tests/version.js가 확인)
 // 터치로 연 창의 자동 포커스와 키보드로 이동한 위치를 구분한다.
 document.addEventListener('pointerdown', () => {
   document.documentElement.classList.add('pointer-focus');
@@ -1487,12 +1487,14 @@ function renderLists() {
   document.body.classList.add('tabbar');
   movePill($('#lNav')); requestAnimationFrame(() => movePill($('#lNav'))); // 바로 다시 붙여서 깜빡임 없이 (방금 보이게 된 경우는 다음 프레임에)
   const q = $('#lq').value.trim().toLowerCase(), all = listSorted(curList);
-  // 분류 칩: 이 목록에 실제로 있는 구분·장르만 (영화 → 영화·시리즈 먼저)
-  const ORDER = ['영화', '시리즈', ...MOVIE_GENRES, ...ESCAPE_GENRES, ...BOARD_KINDS], rank = c => (k => k < 0 ? 999 : k)(ORDER.indexOf(c));
-  const cats = (LIST_FIELDS[curList] || []).some(f => f[0] === 'genre') ? [...new Set([...all.map(i => i.mtype), ...all.map(i => i.genre)].filter(Boolean))].sort((x, y) => rank(x) - rank(y)) : [];
+  // 위쪽 분류 단추: 그 목록의 분류를 늘 전부 (영화는 영화·시리즈 먼저) + 개수. 기록이 없는 분류는 흐리게
+  const fl = LIST_FIELDS[curList] || [], opt = n => ((fl.find(f => f[0] === n) || [])[3] || []).filter(Boolean);
+  const extra = [...new Set(all.map(i => i.genre).filter(g => g && !opt('genre').includes(g)))]; // 예전에 직접 쓴 분류도 보이게
+  const cats = [...opt('mtype'), ...opt('genre'), ...extra], cnt = c => all.filter(i => i.genre === c || i.mtype === c).length;
   if (lFilter && !cats.includes(lFilter)) lFilter = '';
-  $('#lGenre').hidden = cats.length < 1;
-  $('#lGenre').innerHTML = ['', ...cats].map(c => `<button type="button" class="small" data-genre="${esc(c)}" aria-pressed="${c === lFilter}">${c ? esc(c) : '전체'}</button>`).join('');
+  $('#lGenre').hidden = !cats.length;
+  $('#lGenre').innerHTML = ['', ...cats].map(c => { const n = c ? cnt(c) : all.length;
+    return `<button type="button" class="small${c && !n ? ' none' : ''}" data-genre="${esc(c)}" aria-pressed="${c === lFilter}">${c ? esc(c) : '전체'} <small>${n}</small></button>`; }).join('');
   const a = all.filter(i => (!q || Object.values(i).join(' ').toLowerCase().includes(q)) && (!lFilter || i.genre === lFilter || i.mtype === lFilter));
   $('#lInfo').textContent = listInfo(curList, all) + (q ? ` · 검색 ${a.length}건` : '');
   renderStats(curList, all);
@@ -1511,13 +1513,13 @@ function renderLists() {
   if (view === 'flow' && a.length) return renderFlow(a);
   if (view === 'grid') {
     $('#lList').innerHTML = a.map(i => `<li data-id="${esc(i.id)}">${coverHTML(i)}<span>${esc(LIST_ROW[curList](i)[0])}</span><small>${esc(joinDot([i.author || i.shop || i.director || i.place, LIST_ROW[curList](i)[2]]))}</small></li>`).join('')
-      || `<li class="empty">${q ? '검색 결과가 없어요' : '아직 기록이 없어요 · ＋ 버튼으로 추가하세요'}</li>`;
+      || `<li class="empty">${lFilter && !q ? `「${esc(lFilter)}」 기록이 아직 없어요` : q ? '검색 결과가 없어요' : '아직 기록이 없어요 · ＋ 버튼으로 추가하세요'}</li>`;
     if (selecting) paintSel();
     return;
   }
   $('#lList').innerHTML = a.map(i => { const [t, sub, right] = LIST_ROW[curList](i);
     return `<li data-id="${esc(i.id)}">${i.image ? `<img class="thumb" src="${esc(i.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="em" aria-hidden="true">${LIST_ICON[curList]}</span>`}<div><span>${esc(t)}${i.shared ? `<span class="badge shared-badge">${esc(i.shared)} 기록</span>` : ''}${i.pub ? '<span class="pub-mark" title="친구 공개" aria-label="친구 공개"><svg class="i" aria-hidden="true"><use href="#i-s-friends"/></svg></span>' : ''}</span><small>${esc(sub)}</small>${othersLine(i)}</div>${right ? `<b class="move" style="font-size:13px">${esc(right)}</b>` : ''}</li>`; }).join('')
-    || `<li class="empty">${q ? '검색 결과가 없어요' : '아직 기록이 없어요 · ＋ 버튼으로 추가하세요'}</li>`;
+    || `<li class="empty">${lFilter && !q ? `「${esc(lFilter)}」 기록이 아직 없어요` : q ? '검색 결과가 없어요' : '아직 기록이 없어요 · ＋ 버튼으로 추가하세요'}</li>`;
   if (selecting) paintSel();
 }
 // ── 독서 보기: flow(아이팟 커버플로우, 기본) · grid(표지 카드 3열) · list(목록) ──
@@ -1588,21 +1590,27 @@ const FIND_TO = [['book', '읽는 중'], ['buy', '위시리스트'], ['wish', '�
 let findHits = [], findT = 0;
 // 방탈출은 전국방탈출(roomescape.co.kr) 공개 테마 페이지로 시트가 만든 목록에서 검색 → 고르면 테마·매장·포스터가 채워진 입력 창
 const escMode = () => sec === 'escape';
+// 보드게임 검색은 위에서 「보드게임 | 머더미스터리」를 고름 (머더미스터리는 머미록 공개 검색)
+let findKind = 'board';
+const findWhat = () => escMode() ? 'escape' : sec === 'board' ? (findKind === 'mystery' ? 'mystery' : 'board') : sec === 'movie' ? 'movie' : 'book';
 function openFind() {
-  const t = { escape: ['테마', '테마나 매장 이름', '테마나 매장 이름을 검색해요 · 전국방탈출 정보'], board: ['보드게임', '보드게임 이름', '보드게임 이름을 검색해요 · 코리아보드게임즈 정보'], movie: ['영화', '영화나 시리즈 제목', '영화나 시리즈 제목을 검색해요'] }[sec] || ['책', '책 제목이나 저자', '책 제목이나 저자를 검색해요'];
-  $('#findTitle').textContent = `${t[0]} 검색해서 추가`;
+  const mystery = sec === 'board' && findKind === 'mystery';
+  $('#findKinds').hidden = sec !== 'board'; $('#mysteryCredit').hidden = !mystery;
+  $('#findKinds').querySelectorAll('[data-fk]').forEach(b => b.setAttribute('aria-pressed', b.dataset.fk === findKind));
+  const t = mystery ? ['머더미스터리', '작품이나 제작사 이름', '머더미스터리 작품을 검색해요 · 머미록 정보'] : { escape: ['테마', '테마나 매장 이름', '테마나 매장 이름을 검색해요 · 전국방탈출 정보'], board: ['보드게임', '보드게임 이름', '보드게임 이름을 검색해요 · 코리아보드게임즈 정보'], movie: ['영화', '영화나 시리즈 제목', '영화나 시리즈 제목을 검색해요'] }[sec] || ['책', '책 제목이나 저자', '책 제목이나 저자를 검색해요'];
+  $('#findTitle').textContent = sec === 'board' ? '검색해서 추가' : `${t[0]} 검색해서 추가`;
   $('#findManual').textContent = `찾는 ${t[0]}${t[0] === '책' ? '이' : '가'} 없어요 · 직접 입력`;
   $('#tmdbCredit').hidden = sec !== 'movie' || cfg.url !== SHEET_URL;
   $('#findQ').setAttribute('aria-label', t[1]);
   $('#findQ').placeholder = t[1];
   $('#findRel').hidden = true; $('#findQ').value = ''; $('#findList').innerHTML = `<li class="empty">${t[2]}</li>`;
-  $('#bookFind').showModal(); $('#findQ').focus();
+  if (!$('#bookFind').open) $('#bookFind').showModal(); $('#findQ').focus();
 }
 const escRow = (b, k) => `<li><img class="thumb" src="${esc(b.image)}" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><div><span>${esc(b.theme)}</span><small>${esc(joinDot([b.shop, b.area, b.genre]))}${L('escape').some(i => i.theme === b.theme) ? ' · 이미 기록에 있어요' : ''}</small>
     <div class="find-to"><button type="button" class="small" data-k="${k}" data-to="escape">＋ 기록하기</button><button type="button" class="small" data-k="${k}" data-to="escapeWant">＋ 위시리스트</button></div></div></li>`;
 const findRow = (b, k) => {
   if (escMode()) return escRow(b, k);
-  if (sec === 'board') return `<li><img class="thumb" src="${esc(b.image)}" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><div><span>${esc(b.name)}</span><small>${b.price ? b.price.toLocaleString('ko-KR') + '원' : ''}${L('board').some(i => i.name === b.name) ? ' · 이미 기록에 있어요' : ''}</small>
+  if (sec === 'board') return `<li><img class="thumb" src="${esc(b.image)}" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><div><span>${esc(b.name)}</span><small>${b.maker != null ? esc(joinDot([b.maker, b.players, b.time])) : b.price ? b.price.toLocaleString('ko-KR') + '원' : ''}${L('board').some(i => i.name === b.name) ? ' · 이미 기록에 있어요' : ''}</small>
     <div class="find-to"><button type="button" class="small" data-k="${k}" data-to="board">＋ 기록하기</button><button type="button" class="small" data-k="${k}" data-to="boardWant">＋ 위시리스트</button></div></div></li>`;
   if (sec === 'movie') return `<li><img class="thumb" src="${esc(b.image)}" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><div><span>${esc(b.title)}</span><small>${esc(joinDot([b.year, b.type, b.genre]))}${L('movie').some(i => i.title === b.title) ? ' · 이미 기록에 있어요' : ''}</small>
     <div class="find-to"><button type="button" class="small" data-k="${k}" data-to="movie">＋ 기록하기</button><button type="button" class="small" data-k="${k}" data-to="movieWant">＋ 위시리스트</button></div></div></li>`;
@@ -1615,10 +1623,10 @@ $('#findQ').addEventListener('input', () => {
   clearTimeout(findT);
   const q = $('#findQ').value.trim();
   if (q.length < 2) { findHits=[]; $('#findList').textContent=''; $('#findRel').hidden = true; return; }
-  const what = escMode() ? 'escape' : sec === 'board' || sec === 'movie' ? sec : 'book', key = what + ':' + q;
+  const what = findWhat(), key = what + ':' + q;
   const recent = what==='movie' ? store.get('tmdbRecent',[]).filter(x=>x.until>Date.now()) : [];
   const cached = what==='movie' ? recent.find(x=>x.key===key)?.result : findMemo.get(key);
-  const current = () => $('#bookFind').open && q===$('#findQ').value.trim() && what===(escMode()?'escape':sec==='board'||sec==='movie'?sec:'book');
+  const current = () => $('#bookFind').open && q===$('#findQ').value.trim() && what===findWhat();
   if (!cached) $('#findList').innerHTML = '<li class="empty">찾는 중…</li>';
   findT = setTimeout(async () => {
     try {
@@ -1631,7 +1639,7 @@ $('#findQ').addEventListener('input', () => {
           try { localStorage.setItem(storageKey('tmdbRecent'), JSON.stringify(next)); } catch {}
         }
       } else if (!(what==='escape' && r.building)) findMemo.set(key,r);
-      const hits = escMode() ? r.themes : sec === 'board' ? r.games : sec === 'movie' ? r.movies : r.books;
+      const hits = escMode() ? r.themes : what === 'mystery' ? r.mysteries : sec === 'board' ? r.games : sec === 'movie' ? r.movies : r.books;
       if (!hits) throw new Error('시트의 Code.gs를 새 버전으로 배포해 주세요');
       findHits = hits; findShown = FIND_PAGE;
       paintRelated(hits, q);
@@ -1664,10 +1672,14 @@ $('#findRel').addEventListener('click', e => {
   const w = e.target.closest('[data-rel]')?.dataset.rel; if (!w) return;
   $('#findQ').value = w; $('#findQ').dispatchEvent(new Event('input'));
 });
+$('#findKinds').addEventListener('click', e => { // 보드게임 ↔ 머더미스터리: 같은 검색어로 다시 찾음
+  const k = e.target.closest('[data-fk]')?.dataset.fk; if (!k || k === findKind) return;
+  const q = $('#findQ').value; findKind = k; openFind(); $('#findQ').value = q; if (q.trim()) $('#findQ').dispatchEvent(new Event('input'));
+});
 $('#findList').addEventListener('click', e => {
   const btn = e.target.closest('[data-to]'), b = btn && findHits[btn.dataset.k];
   if (!b) return;
-  if (btn.dataset.to === 'board') { $('#bookFind').close(); return openItem(null, { name: b.name, ...(b.image ? { image: b.image } : {}) }); } // 날짜·장소·함께한 사람은 직접
+  if (btn.dataset.to === 'board') { $('#bookFind').close(); return openItem(null, { name: b.name, ...(b.maker != null ? { genre: '머더미스터리' } : {}), ...(b.image ? { image: b.image } : {}) }); } // 날짜·장소·함께한 사람은 직접
   if (btn.dataset.to === 'movie') { $('#bookFind').close(); return openItem(null, { title: b.title, mtype: b.type || '', genre: b.genre || '', ...(b.image ? { image: b.image } : {}) }); } // 관람일·극장은 직접
   if (btn.dataset.to === 'movieWant') {
     const item = { id: crypto.randomUUID(), title: b.title, mtype: b.type || '', genre: b.genre || '', memo: b.year ? b.year + '년' : '', ...(b.image ? { image: b.image } : {}) };
@@ -1677,7 +1689,7 @@ $('#findList').addEventListener('click', e => {
     return curList === 'movieWant' && renderLists();
   }
   if (btn.dataset.to === 'boardWant') {
-    const item = { id: crypto.randomUUID(), name: b.name, memo: b.price ? `${b.price.toLocaleString('ko-KR')}원` : '', ...(b.image ? { image: b.image } : {}) };
+    const item = { id: crypto.randomUUID(), name: b.name, ...(b.maker != null ? { genre: '머더미스터리', memo: joinDot([b.maker, b.players, b.time]) } : { memo: b.price ? `${b.price.toLocaleString('ko-KR')}원` : '' }), ...(b.image ? { image: b.image } : {}) };
     (lists.boardWant = lists.boardWant || []).push(item); store.set('lists', lists);
     btn.disabled = true; btn.textContent = '✓ 담음';
     saveNew('boardWant', item).then(ok => ok && toast(`「${b.name}」 위시리스트에 담았어요`));

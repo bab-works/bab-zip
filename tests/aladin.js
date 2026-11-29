@@ -34,4 +34,14 @@ assert.deepEqual(vm.runInContext('bookSearch_("페스트")', ctx), [{ title: '�
   assert.deepEqual([tx.pay, tx.major, tx.minor, tx.content, tx.amount, tx.memo], ['샘플 현대카드', '식비', '외식', '가나다식당', 43500, '문자 자동']);
   const fx = JSON.parse(JSON.stringify(vm.runInContext(`smsTx_('sms:b', { card: '국민', type: '환불', amount: 13986, inst: 5, date: '2026-11-27', time: '10:33', merchant: 'EXAMPLE SHOP', currency: 'USD', foreign: 9.99, rate: 1400 }, ${JSON.stringify(meta)})`, ctx)));
   assert.deepEqual([fx.pay, fx.major, fx.type, fx.inst, fx.content, fx.memo], ['KB국민 샘플', '기타', '환불', 5, 'EXAMPLE SHOP 취소', '문자 자동 · USD 9.99 · 환율 1400']); }
+// 머더미스터리: 머미록 공개 검색 화면의 카드 모양(가짜 값)에서 제목·제작사·인원·시간·포스터, supabase가 아닌 그림 주소는 버림
+{
+  const card = (id, title, maker, img) => `<li><a class="flex items-start gap-4 py-5" href="/mysteries/${id}"><div class="relative"><img alt="${title}" loading="lazy" src="${img}"/></div><div class="flex-1 min-w-0"><div class="text-[14.5px] truncate">${title}</div><div class="mt-0.5 flex"><span class="flex items-center min-w-0"><span class="truncate">${maker}</span></span><span class="flex items-center flex-shrink-0"><span aria-hidden="true" class="h-[9px]"></span><span class="">4인</span></span><span class="flex items-center flex-shrink-0"><span aria-hidden="true" class="h-[9px]"></span><span class="">180분</span></span></div><p class="mt-1.5">줄거리</p></div></a></li>`;
+  const html = '<ul>' + card('11111111-2222-3333-4444-555555555555', '가짜 저택 &amp; 살인사건', '샘플 제작소', 'https://abcd.supabase.co/storage/v1/object/public/images/x.jpg')
+    + card('66666666-7777-8888-9999-000000000000', '두 번째 가짜', '예시 팀', 'https://evil.example/x.jpg') + '</ul>';
+  const got = JSON.parse(JSON.stringify(vm.runInContext('mysteryParse_', ctx)(html)));
+  assert.deepEqual(got[0], { name: '가짜 저택 & 살인사건', maker: '샘플 제작소', players: '4인', time: '180분', image: 'https://abcd.supabase.co/storage/v1/object/public/images/x.jpg', url: 'https://mummyrok.vercel.app/mysteries/11111111-2222-3333-4444-555555555555' });
+  assert.equal(got[1].image, '', 'only the site\'s own image host'); assert.equal(got.length, 2);
+  assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext('mysteryParse_', ctx)('<html>바뀐 화면</html>'))), [], 'layout change → empty, no crash');
+}
 console.log('ALADIN OK');

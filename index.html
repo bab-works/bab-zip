@@ -706,7 +706,8 @@
   .spine.reading { background:none; color:var(--muted); border:1.5px dashed var(--line); box-shadow:none; }
   .stack-base { width:100%; height:6px; border-radius:3px; background:var(--fill); margin-top:2px; }
   .stack-more { font-size:0.765rem; color:var(--muted); }
-  .l-genre { margin-top:10px; overflow-x:auto; flex-wrap:nowrap; scrollbar-width:none; } .l-genre button { flex:none; }
+  .l-genre { margin-top:10px; overflow-x:auto; flex-wrap:nowrap; scrollbar-width:none; } .l-genre button { flex:none; min-height:36px; }
+  .l-genre button small { opacity:.6; font-size:0.706rem; margin-left:2px; } .l-genre button.none { opacity:.45; }
   .dash-goal { display:grid; gap:6px; margin-top:12px; font-size:0.824rem; color:var(--muted); }
   .dash-list li { cursor:pointer; } .dash-list b { font-size:1.1rem; }
   .dash-wishes { display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:8px; }
@@ -1311,10 +1312,12 @@
 <dialog id="bookFind" class="sheet" aria-labelledby="findTitle">
   <div class="sheet-grab" aria-hidden="true"><span></span></div>
   <h2 id="findTitle" style="text-align:center;margin:0 0 10px">책 검색해서 추가</h2>
+  <div id="findKinds" class="seg ntabs" role="group" aria-label="무엇을 찾을까요" hidden><button type="button" data-fk="board" aria-pressed="true">보드게임</button><button type="button" data-fk="mystery" aria-pressed="false">머더미스터리</button></div>
   <input id="findQ" type="search" placeholder="책 제목이나 저자" aria-label="책 검색" enterkeyhint="search" autocomplete="off">
   <details id="tmdbCredit" class="hint" hidden><summary>영화 정보 출처 · TMDB</summary><a href="https://www.themoviedb.org/" target="_blank" rel="noopener"><img src="tmdb-logo.svg" width="40" height="29" alt="TMDB"></a> This product uses the TMDB API but is not endorsed or certified by TMDB.</details>
   <div id="findRel" class="find-rel" hidden></div>
   <ul id="findList" class="tx find-list" aria-live="polite"></ul>
+  <p id="mysteryCredit" class="hint" hidden>머더미스터리 작품 정보 · <a href="https://mummyrok.vercel.app/" target="_blank" rel="noopener">머미록</a></p>
   <div class="row" style="margin-top:10px"><button type="button" id="findManual" class="small">찾는 책이 없어요 · 직접 입력</button><button type="button" id="findClose">닫기</button></div>
 </dialog>
 <dialog id="photoSheet" class="sheet" aria-labelledby="phTitle">
