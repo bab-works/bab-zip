@@ -11,6 +11,7 @@ const root = new URL("../worker/", import.meta.url);
 const bridge = randomUUID(),
   first = randomUUID(),
   password = "한글" + randomUUID();
+const mails = [], sheetPosts = []; // 가짜 메일 서버·가짜 시트가 받은 것
 const mf = new Miniflare({
   modules: true,
   script: await readFile(new URL("index.mjs", root), "utf8"),
@@ -22,9 +23,17 @@ const mf = new Miniflare({
     TMDB_READ_TOKEN: first,
     KAKAO_REST_KEY: first + "-kakao",
     SMS_HOOK_SHA: createHash("sha256").update("sms-" + first).digest("hex"),
+    RESEND_API_KEY: "re_test_" + first,
+    SHEET_URL: "https://script.google.com/macros/s/TEST/exec",
   },
-  outboundService(request) {
+  async outboundService(request) {
     const url = new URL(request.url);
+    if (url.origin === "https://api.resend.com") {
+      assert.equal(request.headers.get("Authorization"), "Bearer re_test_" + first);
+      const m = await request.json(); assert.equal(m.from, "하트 <no-reply@habit-tracker.party>"); mails.push(m);
+      return Response.json({ id: "mail-" + mails.length });
+    }
+    if (url.origin === "https://script.google.com") { const o = JSON.parse(await request.text()); sheetPosts.push(o); return Response.json({ ok: true, token: "so.from-sheet", name: "테스트주인" }); }
     if (url.origin === "https://api.frankfurter.app") {
       assert.equal(url.searchParams.get("to"), "KRW");
       return Response.json({ rates: { KRW: url.searchParams.get("from") === "USD" ? 1400 : 9.5 } });
@@ -120,7 +129,7 @@ try {
     (await call({ action: "promoteSnapshot" }, bridge)).active,
     true,
   );
-  for (const f of ["migrations/0003_sms.sql", "migrations/0004_sessions.sql", "migrations/0005_ledger.sql"]) for (const stmt of (await readFile(new URL(f, root), "utf8")).replace(/^--.*$/gm, "").split(";").filter((s) => s.trim())) await db.prepare(stmt).run();
+  for (const f of ["migrations/0003_sms.sql", "migrations/0004_sessions.sql", "migrations/0005_ledger.sql", "migrations/0006_email.sql"]) for (const stmt of (await readFile(new URL(f, root), "utf8")).replace(/^--.*$/gm, "").split(";").filter((s) => s.trim())) await db.prepare(stmt).run();
   const invite = (name) => call({ action: "invite", name }, bridge);
   const a = await invite("가"),
     b = await invite("나"),
@@ -234,7 +243,9 @@ try {
   a.tok = fresh;
   // 비밀번호를 바꾸면 모든 출입증(이 기기 것 포함)이 끝나고 이 기기는 새 출입증
   const other = (await call(login("가", first))).token, before = a.tok;
-  a.tok = (await call({ action: "setPassword", password }, a.tok)).token;
+  assert.match((await request({ action: "setPassword", current: "틀림", password }, a.tok)).error, /지금 비밀번호/, "needs the current password");
+  assert.match((await request({ action: "setPassword", current: first, password: "짧음" }, a.tok)).error, /8자/);
+  a.tok = (await call({ action: "setPassword", current: first, password }, a.tok)).token;
   assert.match(a.tok, /^sf\./);
   assert.equal((await request({ what: "me" }, other)).ok, false, "other devices are signed out");
   assert.equal((await request({ what: "me" }, before)).ok, false, "this device's old token is revoked too");
@@ -244,7 +255,7 @@ try {
   assert.ok(!stored.pw.includes(password));
   assert.equal((await request(login("가", first))).ok, false, "old password stops working");
   assert.equal((await call(login("가", password))).role, "friend");
-  assert.match((await call({ action: "redeem", invite: a.invite })).token, /^sf\./);
+  assert.deepEqual(await call({ action: "redeem", invite: a.invite }), { ok: true, signup: true, name: "가" }, "invite link only leads to sign-up");
   // 모든 기기에서 로그아웃
   const second = (await call(login("가", password))).token;
   await call({ action: "logoutAll" }, second);
@@ -447,6 +458,62 @@ try {
   await call({ action: "ledgerDeactivate" }, bridge);
   assert.match((await request({ what: "ledger" }, ownerT)).error, /옮기는 중/);
   await call({ action: "ledgerActivate" }, bridge);
+  }
+  // ── 4단계: 초대 가입 → 확인 메일 → 로그인, 비밀번호 찾기, 이메일 등록 (메일·주소는 전부 가짜) ──
+  {
+    const link = (kind) => { const m = mails.at(-1).text.match(new RegExp("#" + kind + "=([\\w-]{43})")); assert.ok(m, mails.at(-1).text); return m[1]; };
+    const mi = await invite("마");
+    assert.deepEqual(await call({ action: "redeem", invite: mi.invite }), { ok: true, signup: true, name: "마" });
+    assert.match((await request({ action: "signup", invite: mi.invite, email: "ma@example.com", password: "1234" })).error, /8자/);
+    assert.match((await request({ action: "signup", invite: mi.invite, email: "이메일아님", password: "password-1" })).error, /이메일/);
+    const sent = mails.length;
+    assert.deepEqual(await call({ action: "signup", invite: mi.invite, email: " MA@Example.com ", password: "password-1" }), { ok: true, sent: true, name: "마" });
+    assert.equal(mails.length, sent + 1); assert.deepEqual(mails.at(-1).to, ["ma@example.com"]); assert.match(mails.at(-1).subject, /확인/);
+    const v1 = link("verify");
+    assert.match((await request({ action: "redeem", invite: mi.invite })).error, /이미 가입/, "invite used up");
+    assert.equal((await request({ action: "signup", invite: mi.invite, email: "x@example.com", password: "password-1" })).ok, false);
+    // 확인 전엔 로그인 막힘 (확인 메일을 다시 보냄 → 새 링크만 됨)
+    assert.match((await request(login("마", "password-1"))).error, /가입 확인 링크/);
+    const v2 = link("verify"); assert.notEqual(v1, v2);
+    assert.equal((await request({ action: "verifyEmail", code: v1 })).ok, false, "older link no longer works");
+    const ok = await call({ action: "verifyEmail", code: v2 });
+    assert.equal(ok.role, "friend"); assert.match(ok.token, /^sf\./);
+    assert.equal((await request({ action: "verifyEmail", code: v2 })).ok, false, "links are single-use");
+    let maTok = (await call(login("마", "password-1"))).token;
+    const meMa = await call({ what: "me" }, maTok); assert.deepEqual([meMa.email, meMa.emailOk], ["ma@example.com", true]);
+    // 비밀번호 찾기: 모르는 이메일도 똑같이 답하고 메일은 안 감, 아는 이메일은 30분 링크
+    let before = mails.length;
+    assert.deepEqual(await call({ action: "forgot", email: "nobody@example.com" }), { ok: true, sent: true }); assert.equal(mails.length, before);
+    assert.deepEqual(await call({ action: "forgot", email: "ma@example.com" }), { ok: true, sent: true }); assert.equal(mails.length, before + 1);
+    const r1 = link("reset");
+    assert.equal((await request({ action: "resetPassword", code: v2, password: "new-password-2" })).ok, false, "a verify link cannot reset");
+    assert.match((await request({ action: "resetPassword", code: r1, password: "short" })).error, /8자/);
+    const reset = await call({ action: "resetPassword", code: r1, password: "new-password-2" });
+    assert.equal(reset.name, "마"); assert.match(reset.token, /^sf\./);
+    assert.equal((await request({ what: "me" }, maTok)).ok, false, "reset signs out every device");
+    assert.equal((await request({ action: "resetPassword", code: r1, password: "new-password-3" })).ok, false, "reset links are single-use");
+    assert.equal((await request(login("마", "password-1"))).ok, false); maTok = (await call(login("마", "new-password-2"))).token;
+    // 한 이메일에 한 시간 3번까지, 한 IP에서 10번까지 (넘어도 답은 같고 메일만 안 감)
+    const clearIp = () => db.prepare("DELETE FROM mail_limits WHERE key LIKE 'ip:%'").run();
+    await clearIp();
+    for (let i = 0; i < 3; i++) await call({ action: "forgot", email: "ma@example.com" });
+    before = mails.length; await call({ action: "forgot", email: "ma@example.com" }); assert.equal(mails.length, before, "rate limited quietly");
+    await clearIp(); for (let i = 0; i < 10; i++) await call({ action: "forgot", email: `x${i}@example.com` });
+    assert.ok((await db.prepare("SELECT count FROM mail_limits WHERE key LIKE 'ip:%'").first()).count >= 10, "per-IP counter runs");
+    // 이메일 등록·변경: 확인 전엔 비밀번호 찾기에 안 씀, 남의 이메일은 안 됨
+    assert.match((await request({ action: "setEmail", email: "ma@example.com" }, b.tok)).error, /다른 계정/);
+    assert.equal((await call({ action: "setEmail", email: "na@example.com" }, b.tok)).emailOk, false);
+    const vb = link("verify"); before = mails.length;
+    await call({ action: "forgot", email: "na@example.com" }); assert.equal(mails.length, before, "unverified email cannot reset");
+    await call({ action: "verifyEmail", code: vb });
+    assert.equal((await call({ what: "me" }, b.tok)).emailOk, true, "existing friend (no sign-up) keeps logging in");
+    // 주인: 시트가 이메일을 등록하고, 비밀번호 찾기는 시트에 부탁 (시트 연결 비밀값과 함께)
+    await call({ action: "setEmail", email: "owner@example.com" }, bridge);
+    assert.deepEqual(await call({ action: "verifyEmail", code: link("verify") }), { ok: true, verified: true, role: "owner" }, "owner gets no friend session");
+    await clearIp(); await call({ action: "forgot", email: "owner@example.com" });
+    const own = await call({ action: "resetPassword", code: link("reset"), password: "owner-new-pw" });
+    assert.deepEqual([own.role, own.token], ["owner", "so.from-sheet"]);
+    assert.deepEqual(sheetPosts.at(-1), { action: "ownerReset", password: "owner-new-pw", proof: bridge });
   }
   console.log("WORKER OK");
 } finally {

@@ -129,9 +129,11 @@ assert.equal(post(JH, { action: 'friendRemove', name: '민지' }).ok, true);
 assert.equal(get(JH, 'house', { name: '민지' }).ok, false); assert.equal(get(JH, 'lists').lists.escape.length, 0);
 post(MJ, { action: 'setPub', list: 'escape', id: 'e1', on: false }); assert.equal(get(OWNER, 'house', { name: '민지' }).house.items.escape.length, 0);
 // 주인 비밀번호 바꾸기 → 새 토큰으로만
-const np = post(OWNER, { action: 'setPassword', password: 'newpw1' }); assert.match(np.token, /^so\./);
-assert.equal(get(OWNER, 'me').ok, false); assert.equal(get('newpw1', 'me').role, 'owner'); assert.equal(get(np.token, 'me').role, 'owner');
-assert.equal(post(np.token, { action: 'setPassword', password: OWNER }).ok, true); // 원래대로
+assert.match(post(OWNER, { action: 'setPassword', current: 'wrong', password: 'newpw123' }).error, /지금 비밀번호/, 'needs the current password');
+assert.match(post(OWNER, { action: 'setPassword', current: OWNER, password: 'short' }).error, /8자/);
+const np = post(OWNER, { action: 'setPassword', current: OWNER, password: 'newpw123' }); assert.match(np.token, /^so\./);
+assert.equal(get(OWNER, 'me').ok, false); assert.equal(get('newpw123', 'me').role, 'owner'); assert.equal(get(np.token, 'me').role, 'owner');
+assert.equal(post(np.token, { action: 'setPassword', current: 'newpw123', password: OWNER }).ok, true); // 원래대로
 
 // 초대 취소 → 그 코드는 더 못 씀
 post(OWNER, { action: 'uninvite', code: JH }); assert.equal(get(JH, 'lists').ok, false);
@@ -181,7 +183,7 @@ assert.ok(forwarded.at(-1).headers.Authorization);
   post(t5, { action: 'logoutAll' }); assert.equal(get(t3, 'me').ok, false); assert.equal(get(t5, 'me').ok, false);
   // 비밀번호 변경: 모든 출입증 끝, 이 기기엔 새 출입증
   const t6 = login('owner-pw').token, t7 = login('owner-pw').token;
-  const t8 = post(t6, { action: 'setPassword', password: 'new-pw-1' }).token;
+  const t8 = post(t6, { action: 'setPassword', current: 'owner-pw', password: 'new-pw-1' }).token;
   assert.match(t8, /^so\./); assert.equal(get(t6, 'me').ok, false); assert.equal(get(t7, 'me').ok, false); assert.equal(get(t8, 'me').role, 'owner');
   assert.equal(login('owner-pw').ok, false); assert.match(login('new-pw-1').token, /^so\./);
 }

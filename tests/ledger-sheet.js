@@ -110,4 +110,12 @@ calls.length = 0; ctx.editedFriendProjection_({ range: tabs.카테고리.getRang
 assert.equal(calls[0].b.action, 'ledgerMeta'); assert.deepEqual(calls[0].b.budgets, { 식비: 250000 }, 'budgets edited in 카테고리 go to the server');
 // 6) 문자: 서버가 켜져 있으면 시트는 문자를 쓰지 않음(서버가 빈 목록) / 매일 반복은 서버가
 props.REC_RUN = ''; ctx.daily(); assert.equal(tabs.반복.cell(2, 11), '2026-12', 'Sheet recurring skipped');
+// 4단계: 주인 비밀번호 찾기는 친구 서버가 시트 연결 비밀값과 함께 부탁할 때만 → 모든 출입증 끊고 새 출입증
+assert.equal(post(undefined, { action: 'ownerReset', proof: 'wrong', password: 'brand-new-pw' }).ok, false);
+assert.equal(post(undefined, { action: 'ownerReset', password: 'brand-new-pw' }).ok, false);
+assert.match(post(undefined, { action: 'ownerReset', proof: 'bridge', password: 'short' }).error, /8자/);
+const rs = post(undefined, { action: 'ownerReset', proof: 'bridge', password: 'brand-new-pw' });
+assert.match(rs.token, /^so\./); assert.equal(rs.name, '나'); assert.equal(props.APP_TOKEN, 'brand-new-pw');
+assert.equal(get(T, { what: 'summary' }).ok, false, 'old sessions end'); assert.equal(get(rs.token, { what: 'summary' }).ok, true);
+assert.ok(calls.some(c => c.b.action === 'dropOwnerSessions'), 'friend server told too');
 console.log('LEDGER SHEET OK');

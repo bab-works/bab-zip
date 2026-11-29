@@ -705,6 +705,7 @@
   .login-in h2 { margin:0; font-size:1.647rem; } .login-in input { padding:14px 16px; font-size:1rem; background:var(--glass); box-shadow:var(--shadow), inset 0 0 0 1px var(--line); }
   .login-btn { padding:14px; font-size:1rem; margin-top:4px; } .login-btn[disabled] { opacity:.6; }
   .login-err { min-height:1.2em; margin:0; color:var(--out); font-size:0.824rem; } .login-tip { margin:4px 0 0; }
+  .login-forgot { align-self:center; color:var(--muted); } .sheet .ok-msg { color:var(--accent); }
   .login-more { display:flex; justify-content:center; gap:10px; } .login-more a { padding:6px 12px; color:var(--muted); text-decoration:none; font-size:0.765rem; }
   .login.shake .login-in { animation:shake .4s; } @keyframes shake { 20%, 60% { transform:translateX(-8px); } 40%, 80% { transform:translateX(8px); } }
   /* 반가워요: 펜으로 쓰듯 그려지고, 다 쓰면 종이 한 장이 넘어가며 앱이 보임 */
@@ -1302,7 +1303,8 @@
     <input name="password" type="password" placeholder="비밀번호" autocomplete="current-password" aria-label="비밀번호" required>
     <p id="loginErr" class="login-err" role="alert"></p>
     <button class="primary login-btn" id="loginBtn">로그인</button>
-    <p class="hint login-tip">초대받았다면 아이디는 초대받은 이름, 처음 비밀번호는 <b>1234</b>예요</p>
+    <button type="button" id="loginForgot" class="small login-forgot">비밀번호를 잊었어요</button>
+    <p class="hint login-tip">아이디는 초대받은 이름이에요</p>
     <div class="login-more"><button type="button" id="loginAdv" class="small">다른 시트에 연결</button>
       <a class="small" href="https://github.com/bab-works/bab-zip/blob/main/FRIEND.md" target="_blank" rel="noopener">처음이에요</a></div>
   </form>
@@ -1316,6 +1318,7 @@
   <p class="set-label">계정</p>
   <div class="set-group">
     <button type="button" class="set-row set-link" id="prefPw"><span>비밀번호 변경</span><span class="chev" aria-hidden="true">›</span></button>
+    <button type="button" class="set-row set-link" id="prefEmail"><span>이메일 <small class="hint" id="prefEmailVal"></small></span><span class="chev" aria-hidden="true">›</span></button>
     <button type="button" class="set-row set-link danger-row" id="prefLogout"><span>로그아웃</span></button>
     <button type="button" class="set-row set-link danger-row" id="prefLogoutAll"><span>모든 기기에서 로그아웃</span></button>
   </div>
@@ -1346,13 +1349,47 @@
   <form><p id="askMsg"></p><input aria-label="입력">
     <div class="ask-btns"><button type="button" id="askNo">취소</button><button id="askOk" class="primary">확인</button></div></form>
 </dialog>
+<dialog id="forgot" class="sheet" aria-labelledby="forgotT">
+  <div class="sheet-grab" aria-hidden="true"><span></span></div>
+  <form id="forgotForm" novalidate>
+    <h2 id="forgotT" style="text-align:center;margin:0 0 6px">비밀번호 찾기</h2>
+    <p class="hint">가입할 때 확인한 이메일을 넣어 주세요. 30분 동안 쓸 수 있는 링크를 보내 드려요.</p>
+    <input name="email" type="email" placeholder="이메일" autocomplete="email" inputmode="email" maxlength="254" required aria-label="이메일">
+    <p id="forgotMsg" class="login-err" role="alert"></p>
+    <div class="row sheet-foot" style="margin-top:10px"><button type="button" data-close>닫기</button><button class="primary">링크 보내기</button></div>
+  </form>
+</dialog>
+<dialog id="reset" class="sheet" aria-labelledby="resetT">
+  <div class="sheet-grab" aria-hidden="true"><span></span></div>
+  <form id="resetForm" novalidate>
+    <h2 id="resetT" style="text-align:center;margin:0 0 6px">새 비밀번호 정하기</h2>
+    <p class="hint">새 비밀번호를 정하면 다른 기기는 모두 로그아웃돼요.</p>
+    <input name="pw1" type="password" placeholder="새 비밀번호 (8자 이상)" autocomplete="new-password" minlength="8" maxlength="100" required aria-label="새 비밀번호">
+    <input name="pw2" type="password" placeholder="한 번 더" autocomplete="new-password" minlength="8" maxlength="100" required aria-label="새 비밀번호 확인" style="margin-top:8px">
+    <p id="resetMsg" class="login-err" role="alert"></p>
+    <div class="row sheet-foot" style="margin-top:10px"><button type="button" data-close>닫기</button><button class="primary">바꾸고 로그인</button></div>
+  </form>
+</dialog>
+<dialog id="signup" class="sheet" aria-labelledby="signupT">
+  <div class="sheet-grab" aria-hidden="true"><span></span></div>
+  <form id="signupForm" novalidate>
+    <h2 id="signupT" style="text-align:center;margin:0 0 6px">하트에 가입하기</h2>
+    <p class="hint">아이디는 <b id="signupName"></b>예요. 이메일과 비밀번호를 정하면 확인 메일을 보내 드려요.</p>
+    <input name="email" type="email" placeholder="이메일" autocomplete="email" inputmode="email" maxlength="254" required aria-label="이메일">
+    <input name="pw1" type="password" placeholder="비밀번호 (8자 이상)" autocomplete="new-password" minlength="8" maxlength="100" required aria-label="비밀번호" style="margin-top:8px">
+    <input name="pw2" type="password" placeholder="한 번 더" autocomplete="new-password" minlength="8" maxlength="100" required aria-label="비밀번호 확인" style="margin-top:8px">
+    <p id="signupMsg" class="login-err" role="alert"></p>
+    <div class="row sheet-foot" style="margin-top:10px"><button type="button" data-close>닫기</button><button class="primary">가입하기</button></div>
+  </form>
+</dialog>
 <dialog id="pwSheet" class="sheet" aria-labelledby="pwTitle">
   <div class="sheet-grab" aria-hidden="true"><span></span></div>
-  <form id="pwForm">
+  <form id="pwForm" novalidate>
     <h2 id="pwTitle" style="text-align:center;margin:0 0 6px">비밀번호 변경</h2>
-    <p class="hint pw-warn">🔐 다른 사이트에서 쓰는 진짜 비밀번호 말고, <b>여기서만 쓰는 가벼운 비밀번호</b>로 정해 주세요. 이 앱은 은행처럼 강하게 지켜 주지 않아요.</p>
-    <input name="pw1" type="password" placeholder="새 비밀번호 (4자 이상)" autocomplete="new-password" minlength="4" maxlength="40" required aria-label="새 비밀번호">
-    <input name="pw2" type="password" placeholder="한 번 더" autocomplete="new-password" minlength="4" maxlength="40" required aria-label="새 비밀번호 확인" style="margin-top:8px">
+    <p class="hint pw-warn">🔐 다른 사이트에서 쓰는 비밀번호와 다르게, <b>8자 이상</b>으로 정해 주세요. 바꾸면 다른 기기는 모두 로그아웃돼요.</p>
+    <input name="cur" type="password" placeholder="지금 비밀번호" autocomplete="current-password" maxlength="100" required aria-label="지금 비밀번호">
+    <input name="pw1" type="password" placeholder="새 비밀번호 (8자 이상)" autocomplete="new-password" minlength="8" maxlength="100" required aria-label="새 비밀번호" style="margin-top:8px">
+    <input name="pw2" type="password" placeholder="한 번 더" autocomplete="new-password" minlength="8" maxlength="100" required aria-label="새 비밀번호 확인" style="margin-top:8px">
     <p id="pwErr" class="login-err" role="alert"></p>
     <div class="row sheet-foot" style="margin-top:10px"><button type="button" id="pwCancel">취소</button><button class="primary">바꾸기</button></div>
   </form>

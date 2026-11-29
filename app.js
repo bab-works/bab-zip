@@ -1,5 +1,5 @@
 const $ = s => document.querySelector(s);
-const APP_VERSION = 'gagyebu-v113'; // sw.js의 CACHE와 같아야 함 (tests/version.js가 확인)
+const APP_VERSION = 'gagyebu-v114'; // sw.js의 CACHE와 같아야 함 (tests/version.js가 확인)
 // 터치로 연 창의 자동 포커스와 키보드로 이동한 위치를 구분한다.
 document.addEventListener('pointerdown', () => {
   document.documentElement.classList.add('pointer-focus');
@@ -1033,6 +1033,57 @@ $('#lockOn').addEventListener('change', async e => {
   } catch (err) { e.target.checked = false; toast('이 기기에서는 Face ID 잠금을 켤 수 없어요'); }
 });
 // ── 로그인 (흔한 앱처럼 아이디·비밀번호). 맞게 로그인하기 전엔 창이 안 닫힘 ──
+// 로그인 없이 친구 서버에 바로: 초대 가입·이메일 확인·비밀번호 찾기·재설정 (로그인 전이라 서버 주소를 앱이 알고 있어야 함)
+const FRIEND_SERVER = 'https://bab-zip-friends.tjdghks1119.workers.dev/';
+async function pubW(body) {
+  let r;
+  try { r = await (await fetch(FRIEND_SERVER, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })).json(); }
+  catch (e) { throw new Error('서버에 닿지 못했어요 · 인터넷 연결을 확인해 주세요'); }
+  if (!r.ok) throw new Error(String(r.error || '잠시 후 다시 해 주세요').replace(/^입력값 오류:?\s*/, ''));
+  return r;
+}
+const pwPair = f => f.pw1.value.length < 8 ? '비밀번호는 8자 이상으로 정해 주세요' : f.pw1.value !== f.pw2.value ? '두 번 적은 비밀번호가 달라요' : '';
+document.querySelectorAll('#forgot [data-close], #reset [data-close], #signup [data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
+// 비밀번호 찾기: 가입 여부와 관계없이 같은 안내 (계정이 있는지 알 수 없게)
+$('#loginForgot').addEventListener('click', () => { $('#forgotForm').reset(); $('#forgotMsg').textContent = ''; $('#forgotMsg').classList.remove('ok-msg'); $('#forgot').showModal(); });
+$('#forgotForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target, btn = f.querySelector('.primary'), m = $('#forgotMsg');
+  btn.disabled = true; m.classList.remove('ok-msg');
+  try { await pubW({ action: 'forgot', email: f.email.value }); m.classList.add('ok-msg'); m.textContent = '가입된 이메일이면 링크를 보냈어요. 메일함(스팸함도)을 확인해 주세요.'; }
+  catch (err) { m.textContent = err.message; }
+  finally { btn.disabled = false; }
+});
+// 메일 링크: #reset=… (새 비밀번호) / #verify=… (가입·이메일 확인). 주소창에서 바로 지움
+const mailLink = new URLSearchParams(location.hash.slice(1));
+const resetCode = mailLink.get('reset'), verifyCode = mailLink.get('verify');
+if (resetCode || verifyCode) history.replaceState(null, '', location.pathname + location.search);
+$('#resetForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target, m = $('#resetMsg'), bad = pwPair(f);
+  if (bad) return m.textContent = bad;
+  try { const r = await pubW({ action: 'resetPassword', code: resetCode, password: f.pw1.value }); $('#reset').close(); toast('비밀번호를 바꿨어요'); await loggedIn(r, SHEET_URL); }
+  catch (err) { m.textContent = err.message; }
+});
+// 초대 가입: 이메일·비밀번호를 정하면 확인 메일 → 링크를 누르면 로그인
+let signupInvite = '';
+$('#signupForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target, m = $('#signupMsg'), bad = pwPair(f); m.classList.remove('ok-msg');
+  if (bad) return m.textContent = bad;
+  try {
+    await pubW({ action: 'signup', invite: signupInvite, email: f.email.value, password: f.pw1.value });
+    m.classList.add('ok-msg'); m.textContent = `${f.email.value.trim()}로 확인 메일을 보냈어요. 메일의 링크를 누르면 가입이 끝나요.`;
+    f.querySelector('.primary').disabled = true;
+  } catch (err) { m.textContent = err.message; }
+});
+// 이메일 등록·변경 (비밀번호 찾기용): 확인 메일의 링크를 눌러야 쓸 수 있음
+$('#prefEmail').addEventListener('click', async () => {
+  const v = await ask('비밀번호를 잊었을 때 링크를 받을 이메일이에요.\n바꾸면 확인 메일을 보내 드려요.', { input: me.email || '', type: 'email', ok: '확인 메일 보내기' });
+  if (!v || v === me.email && me.emailOk) return;
+  try { const r = await api({ action: 'setEmail', email: v }); me.email = r.email; me.emailOk = false; store.set('me', me); openPrefs(); toast('확인 메일을 보냈어요 · 메일의 링크를 눌러 주세요'); }
+  catch (err) { toast(err.message.replace(/^입력값 오류:?\s*/, '')); }
+});
 // 로그인·초대 확인은 토큰 없이 시트에 보냄
 async function pub(body, url = cfg.url || SHEET_URL) {
   const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
@@ -1193,6 +1244,8 @@ function openPrefs() {
   if (document.activeElement !== $('#myName')) $('#myName').value = nm;
   document.querySelectorAll('#prefs .owner-only').forEach(el => { el.hidden = isFriend() || !cfg.token; });
   $('#prefs .name-edit').hidden = !cfg.token; // 게스트도 이름(아이디)을 바꿀 수 있음
+  $('#prefEmail').hidden = !cfg.token || !me.role;
+  $('#prefEmailVal').textContent = me.email ? `${me.email}${me.emailOk ? '' : ' · 확인 전'}` : '등록 안 함';
   renderFriends(); if (stale('me')) loadMe();
   if (!$('#prefs').open) $('#prefs').showModal();
 }
@@ -1206,13 +1259,12 @@ $('#prefPw').addEventListener('click', () => { $('#pwForm').reset(); $('#pwErr')
 $('#pwCancel').addEventListener('click', () => $('#pwSheet').close());
 $('#pwForm').addEventListener('submit', async e => {
   e.preventDefault();
-  const f = e.target, a = f.pw1.value, b = f.pw2.value;
-  if (a.length < 4) return $('#pwErr').textContent = '4자 이상으로 정해 주세요';
-  if (a !== b) return $('#pwErr').textContent = '두 번 적은 비밀번호가 달라요';
+  const f = e.target, bad = pwPair(f);
+  if (bad) return $('#pwErr').textContent = bad;
   try {
-    const r = await api({ action: 'setPassword', password: a });
+    const r = await api({ action: 'setPassword', current: f.cur.value, password: f.pw1.value });
     if (r.token) { cfg.token = r.token; store.set('cfg', cfg); me.token = r.token; store.set('me', me); }
-    $('#pwSheet').close(); toast('비밀번호를 바꿨어요 · 다음 로그인부터 새 비밀번호를 써요');
+    $('#pwSheet').close(); toast('비밀번호를 바꿨어요 · 다른 기기는 모두 로그아웃됐어요');
   } catch (err) { $('#pwErr').textContent = err.message.replace(/^입력값 오류:?\s*/, ''); }
 });
 $('#prefsClose').addEventListener('click', () => $('#prefs').close());
@@ -1946,7 +1998,7 @@ async function loadMe() {
     loadedAt.me = Date.now();
     if (!r.role) return; // 예전 Code.gs
     if (isSession(r.token)) setToken(r.token); // 서버가 출입증을 새것으로 바꿔 줌 (7일마다)
-    me = { token: cfg.token, role: r.role, workerUrl:r.workerUrl || '', ledger: r.ledger || '', name: r.name || '', people: r.people || [], friends: r.friends || [], social: r.social }; store.set('me', me);
+    me = { token: cfg.token, role: r.role, workerUrl:r.workerUrl || '', ledger: r.ledger || '', email: r.email || '', emailOk: !!r.emailOk, name: r.name || '', people: r.people || [], friends: r.friends || [], social: r.social }; store.set('me', me);
   } catch (e) { return; }
   applyRole();
 }
@@ -1975,15 +2027,15 @@ async function shareInvite(name, inv, btn) {
   if (!inv) return toast('초대 링크를 만드는 중이에요 · 잠시 뒤 다시 눌러 주세요');
   const url = friendLink(inv);
   const text = [`💌 ${name}님, 하트에 초대해요!`, '하트 : 하비 트래커 · 습관과 취미 기록을 함께 남겨요', '',
-    '📲 시작하는 법', '① 아래 링크를 사파리로 열어요', '② 공유 → 「홈 화면에 추가」', '③ 홈 화면 앱에서 로그인', '',
-    `🔑 아이디  ${name}`, '🔑 비밀번호  1234', '(로그인한 뒤 설정에서 꼭 바꿔 주세요)', '', `👉 ${url}`].join('\n');
+    '📲 시작하는 법', '① 아래 링크를 사파리로 열어 이메일·비밀번호로 가입', '② 메일함의 확인 링크를 누르면 가입 끝', '③ 공유 → 「홈 화면에 추가」 → 홈 화면 앱에서 로그인', '',
+    `🔑 아이디  ${name}`, '', `👉 ${url}`].join('\n');
   if (btn) flyPlane(btn);
   try { await navigator.clipboard.writeText(text); } catch (e) {} // 먼저 조용히 복사해 둠 (초대 글 전체)
   shareText = text;
   if (navigator.share) {
     try { await navigator.share({ title: '하트 : 하비 트래커', text }); return; } catch (e) { if (e.name === 'AbortError') return; } // 링크는 글 맨 끝에 (따로 넘기면 앱마다 위치가 달라짐)
   }
-  $('#shareInfo').textContent = `${name}님에게 이 링크를 보내 주세요 · 아이디 ${name} / 비밀번호 1234`; $('#shareUrl').value = url; $('#shareSheet').showModal();
+  $('#shareInfo').textContent = `${name}님에게 이 링크를 보내 주세요 · 링크에서 이메일로 가입해요 (아이디 ${name})`; $('#shareUrl').value = url; $('#shareSheet').showModal();
 }
 let shareText = '';
 $('#shareCopy').addEventListener('click', async () => {
@@ -2520,10 +2572,21 @@ if (invite) {
   history.replaceState(null, '', location.pathname + location.search);
   showLogin('초대 링크를 확인하는 중이에요…');
   pub({ action: 'redeem', invite }, inviteUrl).then(async r => {
+    if (r.signup) { // 초대받은 사람: 이메일·비밀번호로 가입
+      showLogin(); signupInvite = invite; $('#signupName').textContent = r.name; $('#signupForm').reset(); $('#signupMsg').textContent = ''; $('#signup').showModal(); return;
+    }
     await loggedIn(r, inviteUrl);
     const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
     if (!standalone) ask(`환영해요! 공유 → 「홈 화면에 추가」로 하트를 설치하세요.\n\n홈 화면 앱에서는 처음 한 번 로그인이 필요해요.\n아이디: ${r.name}\n비밀번호: 1234 (설정에서 바꿀 수 있어요)`, { ok: '알겠어요' });
   }).catch(err => showLogin(err.message));
+} else if (resetCode) { if (!cfg.token) showLogin(); $('#resetForm').reset(); $('#reset').showModal(); }
+else if (verifyCode) {
+  if (!cfg.token) showLogin('이메일을 확인하는 중이에요…');
+  pubW({ action: 'verifyEmail', code: verifyCode }).then(async r => {
+    if (r.token && !cfg.token) { await loggedIn(r, SHEET_URL); toast('가입을 마쳤어요'); return; }
+    if (r.token) pubW({ action: 'logout', token: r.token }).catch(() => {}); // 이미 로그인한 기기면 새 출입증은 필요 없음
+    toast('이메일을 확인했어요'); if (cfg.token) loadMe(); else showLogin('이메일을 확인했어요 · 로그인해 주세요');
+  }).catch(err => { if (cfg.token) toast(err.message); else showLogin(err.message); });
 } else if (!cfg.token) showLogin(); // 로그인 전이면 로그인 화면
 else lockNow();
 // 예전 방식(기기에 비밀번호·접속코드를 그대로 저장) → 출입증으로 바꿈. 안 되면 다음에 앱을 열 때 다시 (틀린 비밀번호면 상태 줄이 알려 줌)

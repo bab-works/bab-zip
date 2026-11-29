@@ -236,10 +236,14 @@ function redeem_(b) {
 // 비밀번호 바꾸기: 주인은 시트 비밀번호(APP_TOKEN) 자체가 바뀜 → 새 토큰을 돌려줌, 친구는 로그인용 비밀번호만
 function setPassword_(me, b) {
   const pw = String(b.password || '');
-  if (pw.length < 4 || pw.length > 40) throw new Error('입력값 오류: 비밀번호는 4~40자');
-  if (me.role === 'owner') { // 비밀번호를 바꾸면 모든 기기의 출입증을 끊고 이 기기엔 새 출입증
+  if (me.role === 'owner') { // 지금 비밀번호를 확인한 뒤에만. 바꾸면 모든 기기의 출입증을 끊고 이 기기엔 새 출입증
+    const cache = cache_(), fails = +(cache && cache.get('fail:pw') || 0);
+    if (fails >= 10) throw new Error('입력값 오류: 너무 많이 틀렸어요 · 10분 뒤에 다시 해 주세요');
+    if (!pwOk_(b.current)) { if (cache) cache.put('fail:pw', String(fails + 1), 600); throw new Error('입력값 오류: 지금 비밀번호가 맞지 않아요'); }
+    if (pw.length < 8 || pw.length > 100) throw new Error('입력값 오류: 비밀번호는 8자 이상으로 정해 주세요');
     PropertiesService.getScriptProperties().setProperty('APP_TOKEN', pw); endSessions_('', true); return { token: newSession_() };
   }
+  if (pw.length < 4 || pw.length > 40) throw new Error('입력값 오류: 비밀번호는 4~40자');
   const sh = ss_().getSheetByName(FRIEND_TAB_), i = body_(sh).findIndex(r => String(r[1]) === me.code);
   sh.getRange(1, 5).setValue('비밀번호'); sh.getRange(i + 2, 5).setValue(pwHash_(me.code, pw));
   return { token: me.code };
@@ -999,7 +1003,7 @@ function installProjectionTriggers_() {
   if(!names.includes('editedFriendProjection_')) ScriptApp.newTrigger('editedFriendProjection_').forSpreadsheet(ss_()).onEdit().create();
   if(!names.includes('repairFriendProjection_')) ScriptApp.newTrigger('repairFriendProjection_').timeBased().everyHours(1).create();
 }
-const friendActions_=['invite','uninvite','setName','setPassword','setHouse','setPub','report','friendRequest','friendAccept','friendRemove','listSave','listDelete','bulk','habitAdd','habitCheck','habitDelete'];
+const friendActions_=['invite','uninvite','setName','setPassword','setEmail','setHouse','setPub','report','friendRequest','friendAccept','friendRemove','listSave','listDelete','bulk','habitAdd','habitCheck','habitDelete'];
 function bridgeWrite_(b, owner) {
   if(b.what || !friendActions_.includes(b.action)) return {ok:false,error:'입력값 오류: 허용되지 않은 동작'};
   if(!owner) return workerCall_(b,false);
@@ -1102,6 +1106,13 @@ function doPost(e) {
   try { b = JSON.parse(e.postData.contents); } catch (err) { return out_({ ok: false, error: '잘못된 요청' }); }
   if(b.action==='friendCutover') {
     try{return out_(friendControl_(b));}catch(_){return out_({ok:false,error:'전환 설정을 확인해 주세요'});}
+  }
+  // 비밀번호 찾기(주인): 친구 서버가 메일 링크를 확인한 뒤 시트 연결 비밀값과 함께 부탁 → 새 비밀번호, 모든 출입증 끊고 새 출입증
+  if(b.action==='ownerReset') {
+    if(!FRIEND_BRIDGE_ || b.proof!==FRIEND_BRIDGE_) return out_({ok:false,error:'허용되지 않은 동작'});
+    const pw=String(b.password||'');
+    if(pw.length<8 || pw.length>100) return out_({ok:false,error:'비밀번호는 8자 이상으로 정해 주세요'});
+    return out_(withLock_(()=>{ props_().setProperty('APP_TOKEN',pw); endSessions_('',true); return {ok:true,name:ownerName_(),token:newSession_()}; }));
   }
   // 예전 앱(비밀번호·접속코드를 들고 있음) → 출입증으로 바꾸기. 주인 비밀번호는 로그인과 같은 횟수 제한
   if(b.action==='session') {

@@ -51,13 +51,15 @@ http.createServer((q, r) => { const f = path.join(__dirname, '..', q.url.split('
   assert.match(await f.p.textContent('#dashRecent'), /오시리스/); assert.match(await f.p.textContent('#dashHabit'), /물 마시기/);
   await f.p.click('#dashHabit [data-hab]'); await f.p.waitForTimeout(400);
   assert.equal(f.posts.at(-1).action, 'habitCheck', 'check habit right from the dashboard');
-  // 5) 비밀번호 바꾸기: 가벼운 비밀번호 안내, 두 번 같아야
+  // 5) 비밀번호 바꾸기: 8자 이상, 두 번 같아야, 지금 비밀번호도 같이
   await f.p.click('#openSettings'); await f.p.click('#prefPw'); await f.p.waitForSelector('#pwSheet[open]');
-  assert.match(await f.p.textContent('.pw-warn'), /가벼운 비밀번호/);
-  await f.p.fill('[name=pw1]', 'cat1'); await f.p.fill('[name=pw2]', 'cat2'); await f.p.click('#pwForm button.primary');
+  assert.match(await f.p.textContent('.pw-warn'), /8자 이상/);
+  await f.p.fill('#pwForm [name=cur]', '1234'); await f.p.fill('#pwForm [name=pw1]', 'cat1'); await f.p.fill('#pwForm [name=pw2]', 'cat1'); await f.p.click('#pwForm button.primary');
+  assert.match(await f.p.textContent('#pwErr'), /8자/);
+  await f.p.fill('#pwForm [name=pw1]', 'cat-cat-1'); await f.p.fill('#pwForm [name=pw2]', 'cat-cat-2'); await f.p.click('#pwForm button.primary');
   assert.match(await f.p.textContent('#pwErr'), /달라요/);
-  await f.p.fill('[name=pw2]', 'cat1'); await f.p.click('#pwForm button.primary'); await f.p.waitForTimeout(500);
-  assert.deepEqual(f.posts.at(-1), { action: 'setPassword', password: 'cat1', token: 'f0123456789a' });
+  await f.p.fill('#pwForm [name=pw2]', 'cat-cat-1'); await f.p.click('#pwForm button.primary'); await f.p.waitForTimeout(500);
+  assert.deepEqual(f.posts.at(-1), { action: 'setPassword', current: '1234', password: 'cat-cat-1', token: 'f0123456789a' });
   // 6) 잘못된 초대 링크 → 로그인 화면에 이유
   const bad = await page('#i=i9999999999'); await bad.p.waitForTimeout(600);
   assert.equal(await bad.p.locator('#login[open]').count(), 1); assert.match(await bad.p.textContent('#loginErr'), /초대 링크가 맞지 않거나/);

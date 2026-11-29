@@ -22,7 +22,7 @@ http.createServer((q, r) => { const f = path.join(__dirname, '..', q.url.split('
   assert.match(await p.textContent('#nBody'), /^아이폰/); assert.equal(await p.locator('#nBody img').count(), 6);
   assert.ok(await p.$eval('#nBody img', i => i.complete && i.naturalWidth > 300), 'guide image loads');
   await p.screenshot({ path: require('os').tmpdir() + '/guide.png' });
-  await p.click('[data-nt=faq]'); await p.click('details.faq summary >> nth=1'); assert.match(await p.textContent('details.faq[open]'), /1234/);
+  await p.click('[data-nt=faq]'); await p.click('details.faq summary >> nth=1'); assert.match(await p.textContent('details.faq[open]'), /아이디\(내 이름\)와 비밀번호/);
   await p.click('[data-nt=road]'); assert.match(await p.textContent('#nBody'), /지금 고치고 있어요[\s\S]*연극·뮤지컬/);
   await p.fill('#reportText', '방탈출 검색이 느려요'); await p.click('#reportForm button'); await p.waitForTimeout(500);
   assert.deepEqual([posts.at(-1).action, posts.at(-1).text], ['report', '방탈출 검색이 느려요']); assert.equal(await p.inputValue('#reportText'), '');

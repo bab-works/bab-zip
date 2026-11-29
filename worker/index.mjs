@@ -365,7 +365,104 @@ async function ledger(env, b, service) {
   return { items: rowsOut.map((r) => txOut(r, payTypes, ym)), full, old, meta: publicMeta(m) };
 }
 
-async function dispatch(env, b, authorization) {
+
+// ── 4단계: 이메일 (초대 가입 확인, 비밀번호 찾기). 메일은 Resend로 habit-tracker.party에서 ──
+const APP_URL = "https://bab-works.github.io/bab-zip/";
+const MAIL_FROM = "하트 <no-reply@habit-tracker.party>";
+const PW_MIN = 8;
+const cleanEmail = (v) => String(v || "").trim().toLowerCase().slice(0, 254);
+const emailValid = (e) => /^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/.test(e);
+const pwValid = (p) => typeof p === "string" && p.length >= PW_MIN && p.length <= 100;
+async function sendMail(env, to, subject, text) {
+  check(env.RESEND_API_KEY, "메일 설정이 아직이에요");
+  const r = await fetch("https://api.resend.com/emails", {
+    method: "POST", headers: { Authorization: "Bearer " + env.RESEND_API_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({ from: MAIL_FROM, to: [to], subject, text }), signal: AbortSignal.timeout(10000),
+  }).catch(() => null);
+  if (!r?.ok) throw new Error("메일을 보내지 못했어요");
+}
+// 횟수 제한: key마다 sec초 동안 max번까지. 넘으면 true
+async function overLimit(env, key, max, sec, now) {
+  const r = await env.DB.prepare(`INSERT INTO mail_limits VALUES (?,1,?) ON CONFLICT(key) DO UPDATE SET
+    count=CASE WHEN expires<=? THEN 1 ELSE count+1 END, expires=CASE WHEN expires<=? THEN excluded.expires ELSE expires END RETURNING count`)
+    .bind(key, now + sec, now, now).first();
+  return r.count > max;
+}
+// 메일 링크 토큰: 같은 사람·같은 종류의 예전 링크는 지움(마지막 메일 것만 됨)
+async function mailToken(env, person, kind, email, ttl, now) {
+  const token = b64u(crypto.getRandomValues(new Uint8Array(32)));
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM mail_tokens WHERE expires<? OR (person=? AND kind=?)").bind(now, person, kind),
+    env.DB.prepare("INSERT INTO mail_tokens(hash,person,kind,email,expires) VALUES(?,?,?,?,?)").bind(await sha256hex(token), person, kind, email, now + ttl),
+  ]);
+  return token;
+}
+async function takeToken(env, token, kind, now) { // 한 번 쓰면 끝
+  const row = await env.DB.prepare("DELETE FROM mail_tokens WHERE hash=? AND kind=? RETURNING person,email,expires").bind(await sha256hex(String(token || "")), kind).first();
+  check(row && row.expires > now, kind === "reset" ? "링크가 만료됐거나 이미 썼어요 · 비밀번호 찾기를 다시 해 주세요" : "링크가 만료됐거나 이미 썼어요");
+  return row;
+}
+const verifyMail = (env, name, email, token) => sendMail(env, email, "[하트] 이메일을 확인해 주세요",
+  `${name}님, 아래 링크를 24시간 안에 눌러 이메일을 확인해 주세요.\n\n${APP_URL}#verify=${token}\n\n아이디: ${name}\n직접 요청하지 않았다면 이 메일은 무시해 주세요.`);
+// 주인 비밀번호는 시트에 있어서, 비밀번호 찾기로 바꿀 땐 시트에 시트 연결 비밀값으로 부탁 (시트가 모든 출입증도 끊음)
+async function sheetCall(env, body) {
+  if (!env.SHEET_URL) return null;
+  const r = await fetch(env.SHEET_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({ ...body, proof: env.BRIDGE_SECRET }), redirect: "follow", signal: AbortSignal.timeout(30000) }).catch(() => null);
+  return r?.ok ? r.json().catch(() => null) : null;
+}
+// 로그인 없이 쓰는 것: 초대 가입·이메일 확인·비밀번호 찾기·재설정
+async function mailPublic(env, b, ip, now) {
+  const sql = (s, ...a) => env.DB.prepare(s).bind(...a), action = b.action;
+  if (action === "signup") {
+    const email = cleanEmail(b.email);
+    check(emailValid(email), "이메일 주소를 확인해 주세요");
+    check(pwValid(b.password), `비밀번호는 ${PW_MIN}자 이상으로 정해 주세요`);
+    check(!(ip && await overLimit(env, "ip:" + ip, 20, 3600, now)), "잠시 후 다시 해 주세요");
+    const a = await sql("SELECT id,name FROM accounts WHERE invite=? AND id<>'owner' AND email IS NULL", String(b.invite || "")).first();
+    check(a, "초대 링크가 맞지 않거나 이미 가입했어요 · 로그인해 주세요");
+    check(!(await sql("SELECT 1 FROM accounts WHERE email=?", email).first()), "이미 가입한 이메일이에요");
+    await sql("UPDATE accounts SET email=?, email_ok=0, pending=1, pw=? WHERE id=?", email, await makePw(b.password), a.id).run();
+    await verifyMail(env, a.name, email, await mailToken(env, a.id, "verify", email, 86400, now));
+    return { sent: true, name: a.name };
+  }
+  if (action === "verifyEmail") {
+    check(!(ip && await overLimit(env, "ip:" + ip, 30, 3600, now)), "잠시 후 다시 해 주세요");
+    const t = await takeToken(env, b.code, "verify", now);
+    const a = await sql("UPDATE accounts SET email_ok=1, pending=0 WHERE id=? AND email=? RETURNING id,name", t.person, t.email).first();
+    check(a, "링크가 만료됐거나 이미 썼어요");
+    return a.id === owner ? { verified: true, role: owner } : { verified: true, role: "friend", name: a.name, token: await newSession(env, a.id, now) };
+  }
+  if (action === "forgot") { // 가입 여부와 관계없이 항상 같은 답 (계정이 있는지 알 수 없게)
+    const email = cleanEmail(b.email);
+    check(emailValid(email), "이메일 주소를 확인해 주세요");
+    const same = { sent: true };
+    if ((ip && await overLimit(env, "ip:" + ip, 10, 3600, now)) || (await overLimit(env, "mail:" + email, 3, 3600, now))) return same;
+    const a = await sql("SELECT id,name FROM accounts WHERE email=? AND email_ok=1", email).first();
+    if (a) await sendMail(env, email, "[하트] 비밀번호 다시 정하기",
+      `${a.name}님, 아래 링크를 30분 안에 눌러 새 비밀번호를 정해 주세요. 한 번만 쓸 수 있어요.\n\n${APP_URL}#reset=${await mailToken(env, a.id, "reset", email, 1800, now)}\n\n아이디: ${a.name}\n직접 요청하지 않았다면 이 메일은 무시해 주세요. 비밀번호는 그대로예요.`).catch(() => {});
+    return same;
+  }
+  // resetPassword
+  check(pwValid(b.password), `비밀번호는 ${PW_MIN}자 이상으로 정해 주세요`);
+  check(!(ip && await overLimit(env, "ip:" + ip, 20, 3600, now)), "잠시 후 다시 해 주세요");
+  const t = await takeToken(env, b.code, "reset", now);
+  if (t.person === owner) {
+    const r = await sheetCall(env, { action: "ownerReset", password: b.password });
+    check(r?.ok && r.token, "지금은 바꾸지 못했어요 · 비밀번호 찾기를 다시 해 주세요");
+    return { role: owner, name: r.name, token: r.token };
+  }
+  await env.DB.batch([
+    sql("UPDATE accounts SET pw=?, pending=0 WHERE id=?", await makePw(b.password), t.person),
+    sql("DELETE FROM sessions WHERE person=?", t.person), // 비밀번호를 다시 정하면 모든 기기 로그아웃
+    sql("DELETE FROM login_limits WHERE person=?", t.person),
+  ]);
+  const a = await sql("SELECT name FROM accounts WHERE id=?", t.person).first();
+  return { role: "friend", name: a.name, token: await newSession(env, t.person, now) };
+}
+const MAIL_PUBLIC = ["signup", "verifyEmail", "forgot", "resetPassword"];
+
+async function dispatch(env, b, authorization, ip = "") {
   const sql = (s, ...args) => env.DB.prepare(s).bind(...args);
   const rows = async (s, ...args) => (await sql(s, ...args).all()).results;
   const now = Math.floor(Date.now() / 1000);
@@ -373,7 +470,7 @@ async function dispatch(env, b, authorization) {
   if (action === "login") {
     const denied = "아이디 또는 비밀번호가 맞지 않아요";
     const a = await sql(
-      "SELECT id,name,code,pw FROM accounts WHERE name=? AND id<>'owner'",
+      "SELECT id,name,code,pw,email,pending FROM accounts WHERE name=? AND id<>'owner'",
       clip(b.name, 200).trim(),
     ).first();
     check(
@@ -394,16 +491,23 @@ async function dispatch(env, b, authorization) {
     check(await pwMatches(a, b.password), denied);
     await sql("DELETE FROM login_limits WHERE person=?", a.id).run();
     if (!a.pw.startsWith("p2$")) await sql("UPDATE accounts SET pw=? WHERE id=?", await makePw(b.password), a.id).run();
+    if (a.pending) { // 초대 가입 후 이메일 확인 전: 로그인 막고 확인 메일을 다시 (한 시간에 3번까지)
+      if (!(await overLimit(env, "mail:" + a.email, 3, 3600, now))) await verifyMail(env, a.name, a.email, await mailToken(env, a.id, "verify", a.email, 86400, now)).catch(() => {});
+      check(false, "메일함에서 가입 확인 링크를 눌러 주세요 · 확인 메일을 다시 보냈어요");
+    }
     return { role: "friend", name: a.name, token: await newSession(env, a.id, now) };
   }
   if (action === "redeem") {
     const a = await sql(
-      "SELECT id,name,code,pw FROM accounts WHERE invite=? AND id<>'owner'",
+      "SELECT id,name,email FROM accounts WHERE invite=? AND id<>'owner'",
       String(b.invite || ""),
     ).first();
     check(a, "초대 링크가 맞지 않거나 취소됐어요");
-    return { role: "friend", name: a.name, token: await newSession(env, a.id, now), hasPassword: !!a.pw };
+    // 초대 링크로는 이메일·비밀번호를 정해 가입만 (바로 로그인되지 않음). 이미 가입했으면 로그인으로
+    check(!a.email, "이미 가입했어요 · 아이디와 비밀번호로 로그인해 주세요");
+    return { signup: true, name: a.name };
   }
+  if (MAIL_PUBLIC.includes(action)) return mailPublic(env, b, ip, now);
   // Apps Script authenticates the owner before making a server-to-server request.
   const service =
     !!env.BRIDGE_SECRET && authorization === "Bearer " + env.BRIDGE_SECRET;
@@ -571,10 +675,11 @@ async function dispatch(env, b, authorization) {
   }
   if (!action) {
     if (b.what === "me") {
-      const s = await social();
+      const s = await social(), acc = await sql("SELECT email,email_ok FROM accounts WHERE id=?", id).first();
       return {
         role: service ? owner : "friend",
         ...(rotated && { token: rotated }),
+        email: acc?.email || "", emailOk: !!acc?.email_ok,
         name: me.name,
         social: s,
         people: [me.name, ...s.friends.map((f) => f.name)],
@@ -726,13 +831,20 @@ async function dispatch(env, b, authorization) {
   if (action === "uninvite") {
     check(service);
     await sql("DELETE FROM accounts WHERE code=?", String(b.code || "")).run();
+  } else if (action === "setEmail") { // 비밀번호 찾기에 쓸 이메일 등록·변경 → 확인 링크를 눌러야 쓸 수 있음
+    const email = cleanEmail(b.email);
+    check(emailValid(email), "이메일 주소를 확인해 주세요");
+    check(!(await sql("SELECT 1 FROM accounts WHERE email=? AND id<>?", email, id).first()), "이미 다른 계정에 등록된 이메일이에요");
+    check(!(await overLimit(env, "mail:" + email, 3, 3600, now)) && !(await overLimit(env, "setEmail:" + id, 5, 3600, now)), "잠시 후 다시 해 주세요");
+    await sql("UPDATE accounts SET email=?, email_ok=0 WHERE id=?", email, id).run();
+    await verifyMail(env, me.name, email, await mailToken(env, id, "verify", email, 86400, now));
+    return { ...wrote, email, emailOk: false };
   } else if (action === "setPassword") {
-    check(
-      !service &&
-        typeof b.password === "string" &&
-        b.password.length >= 4 &&
-        b.password.length <= 40,
-    );
+    // 지금 비밀번호를 확인한 뒤에만 (출입증을 주운 사람이 비밀번호를 못 바꾸게)
+    const acc = await sql("SELECT code,pw FROM accounts WHERE id=?", id).first();
+    check(!service && !(await overLimit(env, "pw:" + id, 10, 600, now)), "너무 많이 틀렸어요 · 10분 뒤에 다시 해 주세요");
+    check(typeof b.current === "string" && (await pwMatches(acc, b.current)), "지금 비밀번호가 맞지 않아요");
+    check(pwValid(b.password), `비밀번호는 ${PW_MIN}자 이상으로 정해 주세요`);
     // 비밀번호를 바꾸면 모든 출입증(이 기기 것 포함)을 끊고, 이 기기엔 새 출입증
     await env.DB.batch([
       sql("UPDATE accounts SET pw=? WHERE id=?", await makePw(b.password), id),
@@ -921,7 +1033,7 @@ export default {
       const authorization = request.headers.get("Authorization") || "";
       if (authorization.startsWith("Bearer ")) b.token = authorization.slice(7);
       return Response.json(
-        { ok: true, ...(await dispatch(env, b, authorization)) },
+        { ok: true, ...(await dispatch(env, b, authorization, request.headers.get("CF-Connecting-IP") || "")) },
         { headers },
       );
     } catch (e) {

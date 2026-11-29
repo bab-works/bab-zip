@@ -51,10 +51,14 @@ jobs:
           BRIDGE_SECRET: ${{ secrets.FRIENDS_BRIDGE_SECRET }}
           FIRST_PASSWORD: ${{ secrets.FRIENDS_FIRST_PASSWORD }}
           KAKAO_REST_KEY: ${{ secrets.KAKAO_REST_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           WRANGLER_SEND_METRICS: 'false'
         run: |
           npx --no-install wrangler d1 migrations apply DB --remote
-          node -e 'const e=process.env;process.stdout.write(JSON.stringify({BRIDGE_SECRET:e.BRIDGE_SECRET,FIRST_PASSWORD:e.FIRST_PASSWORD,...(e.KAKAO_REST_KEY?{KAKAO_REST_KEY:e.KAKAO_REST_KEY}:{})}))' | npx --no-install wrangler secret bulk
+          # 시트 주소(주인 비밀번호 찾기용)는 app.js의 배포 주소 그대로
+          export SHEET_URL=$(grep -oE "https://script.google.com/macros/s/[A-Za-z0-9_-]+/exec" app.js | head -1)
+          test -n "$SHEET_URL"
+          node -e 'const e=process.env;process.stdout.write(JSON.stringify({BRIDGE_SECRET:e.BRIDGE_SECRET,FIRST_PASSWORD:e.FIRST_PASSWORD,SHEET_URL:e.SHEET_URL,...(e.KAKAO_REST_KEY?{KAKAO_REST_KEY:e.KAKAO_REST_KEY}:{}),...(e.RESEND_API_KEY?{RESEND_API_KEY:e.RESEND_API_KEY}:{})}))' | npx --no-install wrangler secret bulk
           npx --no-install wrangler deploy
       - name: 운영 영화 검색 확인
         env:
