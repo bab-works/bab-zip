@@ -6,7 +6,8 @@ http.createServer((q, r) => { const f = path.join(ROOT, q.url.split('?')[0] === 
   const p = await ctx.newPage(); p.on('pageerror', e => console.error('ERR', e.message));
   const t = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4), st = k => +new Date(t - k * 864e5).toISOString().slice(0, 10).replace(/-/g, '');
   const H = (id, name, icon, color, rule, done, total, enc = '') => ({ id: id.repeat(24), name, icon, color, rule, done, total, enc });
-  const habits = [H('a', '절주(술 마신날 체크)', 'habit_quit_drinking', '#F18BEC', 'RRULE:FREQ=DAILY', [st(1), st(2), st(3)], 167, '피부 건강을 위한 모닝 루틴'),
+  const iso = k => new Date(t - k * 864e5).toISOString().slice(0, 10);
+  const habits = [{ ...H('a', '절주(술 마신날 체크)', 'habit_quit_drinking', '#F18BEC', 'RRULE:FREQ=DAILY', [st(1), st(2), st(3)], 167, '피부 건강을 위한 모닝 루틴'), start: iso(10) }, // 틱틱에서 10일 전에 만든 습관
     H('b', '운동', 'habit_exercising', '#BF8AF5', 'RRULE:FREQ=DAILY', [st(0), st(1)], 193, '하루 한 장'),
     H('c', '책 읽기', 'habit_reading', '#7BC4FA', 'RRULE:FREQ=DAILY', [], 7), H('d', '레티놀 크림', 'habit_skincare', '#FF9BAC', 'RRULE:FREQ=WEEKLY;BYDAY=XX', [], 7)];
   const posts = [];
@@ -31,6 +32,7 @@ http.createServer((q, r) => { const f = path.join(ROOT, q.url.split('?')[0] === 
   const h0 = await p.evaluate(() => document.querySelector('#hClip').offsetHeight);
   assert(h0 < 80, 'folded to one week: ' + h0);
   assert.equal(await p.locator('#hGrid button.today .hdots i.on').count(), 1, 'only the achieved one is colored (drank today)');
+  assert.equal(await p.locator(`#hGrid [data-d="${iso(3)}"] .hdots i`).count(), 1, '운동 had no record before its first check → not counted that day');
   assert.equal(await p.getAttribute('#hGrid button.today .hdots i:first-child', 'style'), '--c:#F18BEC');
   await p.click('#hGrab'); await p.waitForTimeout(400);
   const h1 = await p.evaluate(() => document.querySelector('#hClip').offsetHeight); assert(h1 > 200, 'expanded month: ' + h1);
@@ -47,6 +49,12 @@ http.createServer((q, r) => { const f = path.join(ROOT, q.url.split('?')[0] === 
   assert.equal(posts.length, n0, 'opening detail does not check');
   const cells = await p.locator('#hdGrid i').count(); assert(cells >= 365 && cells <= 371, String(cells));
   assert(await p.locator('#hdGrid i.on').count() >= 1); assert.match(await p.textContent('#hdStats'), /최장 연속/);
+  // 시작 전 날짜는 비워 두고(집계 안 함), 몇 월인지와 며칠째인지가 보임, 칸을 누르면 그날
+  assert.equal(await p.locator('#hdGrid i:not(.pre)').count(), 11, 'only the 11 days since the habit was made count');
+  assert.match(await p.textContent('#hdSince'), new RegExp(`${+iso(10).slice(5, 7)}월 ${+iso(10).slice(8)}일 시작 · 오늘 11일째`));
+  assert.ok((await p.textContent('#hdMonths')).match(/월/g).length >= 12, 'month labels across the year');
+  await p.waitForTimeout(100); assert.ok(await p.$eval('.heat-wrap', w => w.scrollLeft > 0 && w.scrollLeft + w.clientWidth >= w.scrollWidth - 2), 'opens on this week');
+  await p.click('#hdGrid i:last-child'); assert.match(await p.textContent('#toast'), new RegExp(`${+iso(0).slice(5, 7)}월 ${+iso(0).slice(8)}일`));
   await p.click('#hdClose'); await p.waitForTimeout(300);
   assert.equal(await p.locator('#fab').isHidden(), true); assert.equal(await p.locator('nav:not(#lNav)').isHidden(), true);
   await p.click('#menuBtn'); await p.click('#menuList [data-sec=money]'); await p.waitForTimeout(300);

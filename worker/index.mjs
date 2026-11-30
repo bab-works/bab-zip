@@ -824,7 +824,7 @@ async function dispatch(env, b, authorization, ip = "") {
     }
     check(b.what === "habits" && !service);
     const habits = await rows(
-      `SELECT h.id,h.name,h.icon,h.color,
+      `SELECT h.id,h.name,h.icon,h.color,substr(h.created,1,10) start,
       (SELECT json_group_array(stamp ORDER BY stamp) FROM habit_days d WHERE d.person=h.person AND d.id=h.id) days
       FROM habits h WHERE h.person=?`,
       id,

@@ -1,5 +1,5 @@
 const $ = s => document.querySelector(s);
-const APP_VERSION = 'gagyebu-v119'; // sw.js의 CACHE와 같아야 함 (tests/version.js가 확인)
+const APP_VERSION = 'gagyebu-v120'; // sw.js의 CACHE와 같아야 함 (tests/version.js가 확인)
 // 터치로 연 창의 자동 포커스와 키보드로 이동한 위치를 구분한다.
 document.addEventListener('pointerdown', () => {
   document.documentElement.classList.add('pointer-focus');
@@ -1888,7 +1888,16 @@ const HICON = { habit_daily_check_in: '✅', habit_reading: '📖', habit_skinca
 const stampOf = iso => +iso.replace(/-/g, '');
 const isoAdd = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
 // 반복 규칙: 요일 지정(BYDAY)만 따지고, 나머지(매일·주 n회 등)는 매일 보여 줌
+// 습관을 시작한 날: 틱틱에서 만든 날과 첫 체크 중 이른 날. 그 전 날짜는 할 날이 아님 (달력·달성률·연속에 안 셈)
+const hStartMemo = new WeakMap();
+function hStart(h) {
+  const c = hStartMemo.get(h); if (c && c.n === h.done.length) return c.s;
+  const f = h.done.length ? String(Math.min(...h.done)) : '', first = f ? `${f.slice(0, 4)}-${f.slice(4, 6)}-${f.slice(6, 8)}` : '';
+  const s = [h.start, first].filter(Boolean).sort()[0] || '';
+  hStartMemo.set(h, { n: h.done.length, s }); return s;
+}
 function dueOn(h, iso) {
+  if (iso < hStart(h)) return false;
   const by = /BYDAY=([A-Z,]+)/.exec(h.rule);
   return !by || by[1].split(',').includes(['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'][new Date(iso + 'T12:00:00').getDay()]);
 }
@@ -1962,6 +1971,7 @@ function renderHabitEach(today) {
   }).join('');
   $('#hEachCard').hidden = !habits.length;
 }
+$('#hdGrid').addEventListener('click', e => { const t = e.target.closest('i[title]')?.title; if (t) toast(t); }); // 칸을 누르면 그날이 언제였는지
 $('#hEach').addEventListener('click', e => { const h = habits.find(x => x.id === e.target.closest('[data-hd]')?.dataset.hd); if (h) openHabit(h); });
 async function refreshHabits() {
   if (!cfg.token) return sec === 'money' ? render() : sec === 'habit' ? renderHabits() : renderLists(); // 연결 전엔 시트에 묻지 않음 (오류 대신 시작 화면)
@@ -2003,13 +2013,21 @@ function cheerHabits(day) {
 // 습관 상세: 최근 1년 잔디(주마다 한 줄, 오른쪽 끝이 이번 주) + 최장 연속
 function openHabit(h) {
   const today = localISO().slice(0, 10), start = isoAdd(today, -364 - new Date(today + 'T12:00:00').getDay()); // 53주 전 일요일부터
-  let best = 0, run = 0, cells = '', yearN = 0;
+  let best = 0, run = 0, cells = '', yearN = 0, months = '';
   for (let d = start; d <= today; d = isoAdd(d, 1)) {
     const due = dueOn(h, d), on = hOk(h, d);
     if (due) { if (on) best = Math.max(best, ++run); else if (d !== today) run = 0; }
-    if (on && d.startsWith(today.slice(0, 4))) yearN++;
-    cells += `<i class="${on ? 'on' : due && d < today ? 'miss' : ''}" title="${d}${on ? ' 완료' : ''}"></i>`;
+    if (on && due && d.startsWith(today.slice(0, 4))) yearN++;
+    const md = `${+d.slice(5, 7)}월 ${+d.slice(8)}일`;
+    cells += `<i class="${d < hStart(h) ? 'pre' : on && due ? 'on' : due && d < today ? 'miss' : ''}" title="${md}${d < hStart(h) ? ' · 시작 전' : !due ? ' · 쉬는 날' : on ? (avoidH(h) ? ' · 안 마심' : ' · 완료') : d < today ? (avoidH(h) ? ' · 마신 날' : ' · 빠짐') : ''}"></i>`;
+    if (new Date(d + 'T12:00:00').getDay() === 6 || d === today) { // 한 주(열)가 끝나면 그 주에 1일이 있었으면 「N월」
+      const week = [0, 1, 2, 3, 4, 5, 6].map(k => isoAdd(d, k - new Date(d + 'T12:00:00').getDay())), one = week.find(x => x.endsWith('-01'));
+      months += `<span>${one || !months ? `${+(one || week[0]).slice(5, 7)}월` : ''}</span>`; // 첫 열과 1일이 든 열에만
+    }
   }
+  $('#hdMonths').innerHTML = months;
+  const st = hStart(h), days = st ? Math.round((new Date(today + 'T12:00:00') - new Date(st + 'T12:00:00')) / 864e5) + 1 : 0;
+  $('#hdSince').textContent = st ? `${st.slice(0, 4)}년 ${+st.slice(5, 7)}월 ${+st.slice(8)}일 시작 · 오늘 ${days}일째` : '';
   $('#hdTitle').textContent = `${hIcon(h)} ${h.name}`;
   $('#hdDelete').hidden = !h.local; $('#hdDelete').dataset.id = h.id;
   $('#hdStats').innerHTML = `<span><b>${streak(h)}일</b><small>지금 연속</small></span><span><b>${best}일</b><small>최장 연속</small></span><span><b>${yearN}일</b><small>올해 ${avoidH(h) ? '안 마신 날' : '완료'}</small></span><span><b>${h.total}일</b><small>${avoidH(h) ? '마신 날' : '전체'}</small></span>`;
@@ -2018,7 +2036,7 @@ function openHabit(h) {
   $('#hdColors').innerHTML = H_COLOR.concat(['#5ac8fa', '#ff9f0a', '#8e8e93']).filter((c, i, a) => a.indexOf(c) === i).map(c => `<button type="button" data-c="${c}" style="--c:${c}" aria-pressed="${hColor(h).toLowerCase() === c}" aria-label="이 색으로"></button>`).join('')
     + `<label class="hd-custom" aria-label="직접 고르기"><input type="color" value="${esc(hColor(h))}"><span>＋</span></label>`;
   $('#hDetail').showModal();
-  g.parentElement.scrollLeft = 1e6; // 이번 주가 보이게
+  requestAnimationFrame(() => { g.closest('.heat-wrap').scrollLeft = 1e6; }); // 이번 주가 보이게 (열린 뒤에 맨 오른쪽으로)
 }
 $('#hdClose').addEventListener('click', () => $('#hDetail').close());
 // ── 「오늘」 대시보드 (게스트의 첫 화면): 인사 → 오늘 습관 고리 → 읽는 책 → 최근 기록 → 함께한 기록 → 위시리스트 ──

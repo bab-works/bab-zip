@@ -802,12 +802,14 @@ function tt_(path, body) {
 // 편집기에서 이 함수를 한 번 실행: 외부 접속 권한 승인 + 틱틱 로그인 확인 (실행 로그에 습관 이름이 나오면 성공)
 function testTickTick() { const h = habits_(); Logger.log('틱틱 습관 %s개: %s', h.length, h.map(x => x.name).join(', ')); }
 const ckStamp_ = c => Number(c.checkinStamp || c.stamp);
+const habitStart_ = t => { const d = t ? new Date(String(t).replace(/([+-]\d{2})(\d{2})$/, '$1:$2')) : null; return d && !isNaN(d) ? fmt_(d, 'yyyy-MM-dd') : ''; };
 function habits_() {
   const hs = tt_('/habits').filter(h => h.status === 0).sort((a, b) => a.sortOrder - b.sortOrder); // status 0 = 보관 안 한 습관
   const q = hs.length ? tt_('/habitCheckins/query', { habitIds: hs.map(h => h.id), afterStamp: stamp_(new Date(Date.now() - 371 * 864e5)) }).checkins || {} : {};
   return hs.map(h => ({
     id: h.id, name: h.name, color: h.color || '#4772fa', icon: h.iconRes || '', rule: h.repeatRule || '', enc: h.encouragement || '',
     total: h.totalCheckIns || 0, done: (q[h.id] || []).filter(c => c.status === 2).map(ckStamp_),
+    start: habitStart_(h.createdTime), // 틱틱에서 습관을 만든 날 (그 전 날짜는 달력·달성률에 안 셈)
   }));
 }
 function habitCheck_(habitId, stamp, done) {
