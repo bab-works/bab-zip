@@ -14,7 +14,7 @@ http.createServer((q, r) => { const f = path.join(__dirname, '..', q.url.split('
       if (o.action === 'friendRemove') social = { ...social, friends: social.friends.filter(f => f.name !== o.name), outgoing: social.outgoing.filter(n => n !== o.name) };
       body = { ok: true, wrote: true, social };
     } else body = /what=me/.test(u) ? { ok: true, role: 'friend', name: '민지', people: ['민지', '서현'], social }
-      : /what=house/.test(u) ? { ok: true, house: { name: '서현', icon: 'c3', intro: '책 좋아해요', items: { book: [{ id: 'b1', title: '페스트', author: '카뮈', stars: '😍', review: '명작' }], escape: [], board: [], movie: [{ id: 'm1', title: '파묘', rating: '🙂' }], play: [] } } }
+      : /what=house/.test(u) ? { ok: true, house: { name: '서현', icon: 'c3', intro: '책 좋아해요', items: { book: [{ id: 'b1', title: '페스트', author: '카뮈', stars: '😍', review: '명작' }, ...Array.from({ length: 8 }, (_, k) => ({ id: 'bx' + k, title: '가짜 긴 제목의 책 ' + k, stars: '🙂' }))], escape: [], board: [], movie: [{ id: 'm1', title: '파묘', rating: '🙂' }], play: [] } } }
       : /what=lists/.test(u) ? { ok: true, lists: { escape: [{ id: 's:owner:e9', theme: '오시리스', shop: '키이스케이프', rating: '😍', with: '민지', shared: '서현' }, { id: 'e1', theme: '사라진 목격자', rating: '🙂', others: [{ name: '서현', rating: '😫', review: '' }] }] } }
       : /what=habits/.test(u) ? { ok: true, habits: [] } : { ok: true, items: [], meta: { cats: [], budgets: {}, payments: [], rules: [], recurring: [] } };
     rt.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
@@ -37,6 +37,9 @@ http.createServer((q, r) => { const f = path.join(__dirname, '..', q.url.split('
   await p.click('[data-house="서현"]'); await p.waitForSelector('#house.open'); await p.waitForSelector('#houseRooms .work');
   assert.equal(await p.textContent('#houseTitle'), '서현네 집'); assert.match(await p.textContent('#houseRooms'), /책장[\s\S]*페스트[\s\S]*영화[\s\S]*파묘/);
   assert.doesNotMatch(await p.textContent('#houseRooms'), /방탈출/, 'empty rooms hidden');
+  // 책이 많아도 집 화면은 옆으로 안 밀리고, 선반만 옆으로 넘김
+  assert.ok(await p.$eval('#house', d => d.scrollWidth <= d.clientWidth + 1), 'house does not scroll sideways');
+  assert.ok(await p.$eval('#houseRooms .shelf', s => s.scrollWidth > s.clientWidth && s.clientWidth <= innerWidth), 'the shelf scrolls instead');
   await p.click('#houseRooms .work[data-k=book]'); await p.waitForTimeout(400);
   const wl = posts.find(o => o.action === 'listSave' && o.list === 'buy'); assert.deepEqual([wl.item.title, wl.item.memo, wl.item.pub], ['페스트', '서현님 집에서', undefined]);
   assert.deepEqual(posts.at(-1), { action: 'setPub', list: 'buy', id: wl.item.id, on: true, token: 'f0123456789a' }, 'new wishlist item follows default-public');
