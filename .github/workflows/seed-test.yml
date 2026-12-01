@@ -1,0 +1,36 @@
+# 테스트 계정(처음처럼, 예전 이름 test)에 친구 공개 기록을 채움. worker/seed/test-account.sql이 바뀌어 main에 올라오면 한 번 실행
+# 친구 집 화면을 내 계정과 비교해 보려는 용도. 다른 계정·주인 기록은 건드리지 않음 (SQL이 이름으로 테스트 계정만 고름)
+name: 테스트 계정 채우기
+on:
+  push:
+    branches: [main]
+    paths: ['worker/seed/test-account.sql', '.github/workflows/seed-test.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: friends-worker-deploy
+jobs:
+  seed:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: 설정
+        env:
+          DB_ID: ${{ secrets.CLOUDFLARE_D1_DATABASE_ID }}
+        run: |
+          node -e 'const e=process.env;if(!/^[a-f\d-]{36}$/i.test(e.DB_ID||""))throw Error("DB 비밀값 확인");require("fs").writeFileSync("wrangler.json",JSON.stringify({name:"bab-zip-friends",main:"index.mjs",compatibility_date:"2025-11-18",d1_databases:[{binding:"DB",database_name:"bab-zip-friends",database_id:e.DB_ID}]}))'
+      - name: 채우고 개수 확인 (이름·내용은 로그에 안 찍음)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          npx --no-install wrangler d1 execute DB --remote --file seed/test-account.sql > /dev/null
+          npx --no-install wrangler d1 execute DB --remote --json --command "SELECT r.list, count(*) n, sum(p.id IS NOT NULL) shared FROM records r JOIN accounts a ON a.id=r.person LEFT JOIN publications p USING(person,list,id) WHERE a.name='처음처럼' GROUP BY r.list" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s)[0].results;console.log(r.map(x=>x.list+" "+x.n+"건(공개 "+x.shared+")").join(", ")||"테스트 계정을 못 찾았어요 (이름 test 또는 처음처럼)");if(!r.length)process.exit(1)})'
