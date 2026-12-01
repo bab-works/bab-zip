@@ -1,5 +1,5 @@
 const $ = s => document.querySelector(s);
-const APP_VERSION = 'gagyebu-v121'; // sw.js의 CACHE와 같아야 함 (tests/version.js가 확인)
+const APP_VERSION = 'gagyebu-v122'; // sw.js의 CACHE와 같아야 함 (tests/version.js가 확인)
 // 터치로 연 창의 자동 포커스와 키보드로 이동한 위치를 구분한다.
 document.addEventListener('pointerdown', () => {
   document.documentElement.classList.add('pointer-focus');
@@ -2771,20 +2771,17 @@ const ROOMS = [['book', '책장', 'title', 'buy', 'book'], ['escape', '방탈출
   ['buy', '읽고 싶은 책', 'title', 'buy', 'book'], ['escapeWant', '가고 싶은 방탈출', 'theme', 'escapeWant', 'escape'], ['boardWant', '해 보고 싶은 보드게임', 'name', 'boardWant', 'board'], ['movieWant', '보고 싶은 영화', 'title', 'movieWant', 'movie'], ['playWant', '보고 싶은 공연', 'title', 'playWant', 'play']];
 const iconImg = k => (ICONS.find(x => x[0] === k) || ICONS[0])[2];
 const social = () => me.social || { friends: [], incoming: [], outgoing: [], house: {} };
-const houseArt = icon => `<span class="house-art" aria-hidden="true">
-  <img class="house-building" src="friend-house.webp" alt="">
-  <img class="house-avatar" src="${iconImg(icon)}" alt="">
-</span>`;
+const houseArt = (icon, cls = '') => `<span class="h-av ${cls}" aria-hidden="true" style="background-image:url('${iconImg(icon)}')"></span>`; // 다른 탭 목록 썸네일과 같은 둥근 그림
 function saveHouse() { if (cfg.token) queue({ action: 'setHouse', icon: store.get('appIcon', 'main'), intro: social().house?.intro || '' }); }
 function renderSocial() {
   const s = social(), mine = HOUSE_LISTS.reduce((a, k) => a + L(k).filter(i => i.pub && !i.shared).length, 0);
-  $('#myHouse').innerHTML = `${houseArt(store.get('appIcon', 'main'))}<div><b>${esc(me.name || '나')}네 집</b><small>공개한 작품 ${mine}개 · 기록을 고칠 때 「🏡 친구 집에 공개」를 켜면 여기 놓여요</small>
+  $('#myHouse').innerHTML = `${houseArt(store.get('appIcon', 'main'), 'big')}<div><b>${esc(me.name || '나')}네 집</b><small>공개한 작품 ${mine}개 · 기록을 고칠 때 「🏡 친구 집에 공개」를 켜면 여기 놓여요</small>
     <input id="houseIntro" maxlength="60" placeholder="문패에 쓸 한 줄 소개" value="${esc(s.house?.intro || '')}" aria-label="내 집 한 줄 소개"></div>`;
   $('#frIn').innerHTML = s.incoming.length ? '<h2>받은 친구 신청</h2>' + s.incoming.map(n => `<li><span>${esc(n)}</span><div class="row"><button type="button" class="small" data-fr="friendRemove" data-n="${esc(n)}">거절</button><button type="button" class="small primary" data-fr="friendAccept" data-n="${esc(n)}">수락</button></div></li>`).join('') : '';
   $('#frMine').innerHTML = s.friends.length ? `<h2>내 친구 ${s.friends.length}명</h2>` + s.friends.map(f => `<li><span class="fr-who"><i class="fr-av" style="background-image:url('${iconImg(f.icon)}')"></i>${esc(f.name)}</span>${f.name === s.ownerName ? '<small>초대해 준 친구</small>' : !isFriend() ? '<small>내가 초대한 친구 · 삭제는 설정에서</small>' : `<button type="button" class="small" data-fr="friendRemove" data-unfriend="1" data-n="${esc(f.name)}">친구 끊기</button>`}</li>`).join('') : '';
   $('#frOut').innerHTML = s.outgoing.map(n => `<li><span>${esc(n)} <small>수락 기다리는 중</small></span><button type="button" class="small" data-fr="friendRemove" data-n="${esc(n)}">취소</button></li>`).join('');
-  $('#town').innerHTML = s.friends.length ? s.friends.map(f => `<button type="button" class="house" data-house="${esc(f.name)}">${houseArt(f.icon)}<b>${esc(f.name)}네 집</b><small>${esc(f.intro || '놀러 가기')}</small></button>`).join('')
-    : '<p class="hint" style="grid-column:1/-1;text-align:center">아직 친구가 없어요 · 위에 친구 이름(아이디)을 넣어 신청해 보세요</p>';
+  $('#town').innerHTML = s.friends.length ? s.friends.map(f => `<li data-house="${esc(f.name)}" role="button" tabindex="0">${houseArt(f.icon)}<div><span>${esc(f.name)}네 집</span><small>${esc(f.intro || '놀러 가기')}</small></div><b class="chev" aria-hidden="true">›</b></li>`).join('')
+    : '<li class="empty">아직 친구가 없어요 · 위에 친구 이름(아이디)을 넣어 신청해 보세요</li>';
 }
 async function socialOp(action, name) {
   try {
@@ -2821,8 +2818,8 @@ let visiting = null;
 async function visitHouse(name) {
   const d = $('#house'), f = social().friends.find(x => x.name === name) || {}; visiting = null;
   $('#houseTitle').textContent = `${name}네 집`;
-  $('#houseEnter').innerHTML = houseArt(f.icon);
-  const hero = h => `${houseArt(h.icon)}<div><b>${esc(name)}</b><p>${esc(h.intro || '문패에 아직 소개가 없어요')}</p><div class="house-stats">${h.items ? ROOMS.filter(([k]) => h.items[k]?.length).map(([k, t]) => `<span>${t} ${h.items[k].length}</span>`).join('') : ''}</div></div>`;
+  // 방 칩(누르면 그 방으로): 다른 탭과 같은 회색 칩
+  const hero = h => `<div class="hh">${houseArt(h.icon, 'big')}<div><b>${esc(name)}</b><p>${esc(h.intro || '문패에 아직 소개가 없어요')}</p></div></div><div class="dash-chips l-genre">${h.items ? ROOMS.filter(([k]) => h.items[k]?.length).map(([k, t]) => `<button type="button" class="small" data-room="${k}">${t} <small>${h.items[k].length}</small></button>`).join('') : ''}</div>`;
   $('#houseHero').innerHTML = hero(f); $('#houseRooms').innerHTML = '<p class="house-empty">문 두드리는 중…</p>';
   d.classList.remove('open'); d.showModal(); d.scrollTop = 0;
   requestAnimationFrame(() => d.classList.add('open'));
@@ -2831,12 +2828,13 @@ async function visitHouse(name) {
     if (!r.house) throw new Error(r.error || '시트의 Code.gs를 새 버전으로 배포해 주세요');
     visiting = r.house; $('#houseHero').innerHTML = hero(visiting);
     const rooms = ROOMS.filter(([k]) => visiting.items[k]?.length);
-    $('#houseRooms').innerHTML = rooms.length ? rooms.map(([k, t, key, , ic]) => `<section class="card room"><h2><svg class="i" aria-hidden="true"><use href="#i-s-${ic}"/></svg>${t} <small>${visiting.items[k].length}</small></h2><div class="shelf">${visiting.items[k].map((i, n) =>
+    $('#houseRooms').innerHTML = rooms.length ? rooms.map(([k, t, key, , ic]) => `<section class="card room" id="room-${k}"><h2>${t}<small>${visiting.items[k].length}</small></h2><div class="shelf">${visiting.items[k].map((i, n) =>
       `<button type="button" class="work" data-k="${k}" data-n="${n}">${i.image ? `<img src="${esc(i.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'em',textContent:'${LIST_ICON[k]}'}))">` : `<span class="em">${LIST_ICON[k]}</span>`}<b>${esc(i[key])}</b><small>${esc(i.rating || i.stars || '')}</small></button>`).join('')}</div></section>`).join('')
       : `<div class="card house-empty">아직 ${esc(name)}님이 공개한 작품이 없어요<br>조금 뒤에 다시 놀러 와요 🙂</div>`;
   } catch (e) { $('#houseRooms').innerHTML = `<div class="card house-empty">문이 안 열려요 · ${esc(String(e.message).replace(/^입력값 오류: /, ''))}</div>`; }
 }
 $('#houseClose').addEventListener('click', () => $('#house').close());
+$('#houseHero').addEventListener('click', e => { const k = e.target.closest('[data-room]')?.dataset.room; if (k) $('#room-' + k)?.scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' }); });
 $('#houseRooms').addEventListener('click', async e => {
   const w = e.target.closest('.work'); if (!w || !visiting) return;
   const [k, t, key, want] = ROOMS.find(r => r[0] === w.dataset.k), i = visiting.items[k][w.dataset.n];
