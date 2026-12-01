@@ -34,7 +34,7 @@ const tabs = {
   분류규칙: new Sheet('분류규칙', [['키워드', '적용구분', '대분류', '소분류'], ['가나다', '지출', '식비', '외식']]),
   반복: new Sheet('반복', [['id', '내용', '구분', '대분류', '소분류', '결제수단', '금액', '매월(일)', '시작월', '종료월(선택)', '마지막 생성월'], ['r1', '가짜 구독', '지출', '기타', '', '가짜통장', 9900, 1, '2026-01', '', '2026-11']]),
 };
-const props = { FRIEND_MODE: 'worker', OWNER_NAME: '나', APP_TOKEN: 'owner-pw' }, cache = {}, triggers = [];
+const props = { FRIEND_MODE: 'worker', OWNER_NAME: '나', APP_TOKEN: 'owner-pw', REC_RUN: new Date().toISOString().slice(0, 10) } /* 반복 거래는 오늘 이미 돎 (1일에 새 반복 거래가 생겨 건수가 바뀌지 않게) */, cache = {}, triggers = [];
 // 가짜 친구 서버: 받은 요청을 기록하고, 가계부 줄을 메모리에 들고 있음
 const calls = [], server = { rows: [], meta: {}, active: false, ver: 1, fail: false };
 const reply = b => {

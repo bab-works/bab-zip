@@ -33,4 +33,8 @@ jobs:
           WRANGLER_SEND_METRICS: 'false'
         run: |
           npx --no-install wrangler d1 execute DB --remote --file seed/test-account.sql > /dev/null
-          npx --no-install wrangler d1 execute DB --remote --json --command "SELECT r.list, count(*) n, sum(p.id IS NOT NULL) shared FROM records r JOIN accounts a ON a.id=r.person LEFT JOIN publications p USING(person,list,id) WHERE a.name='처음처럼' GROUP BY r.list" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s)[0].results;console.log(r.map(x=>x.list+" "+x.n+"건(공개 "+x.shared+")").join(", ")||"테스트 계정을 못 찾았어요 (이름 test 또는 처음처럼)");if(!r.length)process.exit(1)})'
+          npx --no-install wrangler d1 execute DB --remote --json --command "SELECT r.list, count(*) n, sum(p.id IS NOT NULL) shared FROM records r JOIN accounts a ON a.id=r.person LEFT JOIN publications p USING(person,list,id) WHERE a.name='처음처럼' GROUP BY r.list" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s)[0].results;console.log(r.map(x=>x.list+" "+x.n+"건(공개 "+x.shared+")").join(", ")||"테스트 계정을 못 찾았어요");if(!r.length)process.exit(1)})' || {
+            # 못 찾으면 테스트처럼 보이는 이름만 보여 줌 (다른 친구 이름은 로그에 안 남김)
+            npx --no-install wrangler d1 execute DB --remote --json --command "SELECT name FROM accounts WHERE lower(name) LIKE '%test%' OR name LIKE '%테스트%' OR name='처음처럼'" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log("테스트 같은 이름:",JSON.parse(s)[0].results.map(x=>x.name).join(", ")||"없음"))'
+            exit 1
+          }

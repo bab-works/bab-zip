@@ -39,6 +39,7 @@ http.createServer((q, r) => { const f = path.join(ROOT, q.url.split('?')[0] === 
   await p.screenshot({ path: S + '/habit-month.png' });
   await p.click('#hPrev'); assert(/년/.test(await p.textContent('#hMonth'))); await p.click('#hNext');
   assert.equal(await p.isDisabled('#hNext'), true);
+  if (yd.slice(0, 7) !== iso(0).slice(0, 7)) await p.click('#hPrev'); // 1일이면 어제는 지난달 달력에
   await p.click(`#hGrid [data-d="${yd}"]`); // 어제
   assert.equal(await p.textContent('#hInfo'), '11월 15일 1/2 달성 · 절주는 마신 날만 체크'.replace(/\d+월 \d+일/, `${+yd.slice(5, 7)}월 ${+yd.slice(8)}일`));
   await p.click('#hList li:nth-child(2) .hcheck'); await p.waitForTimeout(300);

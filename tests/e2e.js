@@ -3,7 +3,8 @@ const fs = require('fs'), http = require('http'), path = require('path'), assert
 const ROOT = path.join(__dirname, '..'), SHOTS = process.argv[2] || os.tmpdir(); // 스크린샷 저장 폴더 (기본: 임시 폴더)
 const pad = n => String(n).padStart(2, '0');
 const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const now = new Date(), TODAY = ymd(now), CUR = TODAY.slice(0, 7);
+// 매달 1일에 돌리면 앞에서 「오늘」로 넣은 거래가 1일 칸 검사와 겹쳐서, 그날만 앱과 테스트 모두 15일 정오인 척함
+const real = new Date(), SHIFT = real.getDate() === 1, now = SHIFT ? new Date(real.getFullYear(), real.getMonth(), 15, 12) : real, TODAY = ymd(now), CUR = TODAY.slice(0, 7);
 const ago = k => { const d = new Date(now.getFullYear(), now.getMonth() - k, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
 
 class Sheet {
@@ -68,7 +69,10 @@ const hobbySS = { '방탈출 기록': new Sheet([[], ['총 진행 테마 수', '
     [D('2023-07-16'), '인투더와일드', '', '마스터키 프라임', '신촌'], ['', '에피소드 1', '', '포인트나인', '강남']], 1000, 26),
   '취미 기록': new Sheet([['기록 ID', '날짜', '종류', '테마·보드게임', '장소', '함께한 사람', '후기', '연결 일정', '일정 키']], 1000, 26) };
 let flushError = null; // 시트 규칙 위반처럼 저장 마지막(flush)에 나는 오류 흉내
-const g = { SpreadsheetApp: { getActiveSpreadsheet: () => ss, Dimension: { ROWS: 'ROWS' }, flush: () => { if (flushError) throw new Error(flushError); } },
+// 시트 쪽(Code.gs)도 같은 날짜로: 1일이면 15일부터 흐르는 시계
+const RealDate = Date, fakeNow = () => SHIFT ? now.getTime() + (RealDate.now() - real.getTime()) : RealDate.now();
+class ShiftedDate extends RealDate { constructor(...a) { super(...(a.length ? a : [fakeNow()])); } static now() { return fakeNow(); } static [Symbol.hasInstance](x) { return x instanceof RealDate; } }
+const g = { Date: ShiftedDate, SpreadsheetApp: { getActiveSpreadsheet: () => ss, Dimension: { ROWS: 'ROWS' }, flush: () => { if (flushError) throw new Error(flushError); } },
   ContentService: { MimeType: { JSON: 1 }, createTextOutput: s => ({ setMimeType: () => s }) },
   Utilities: { formatDate: (d, tz, p) => p === 'yyyy-MM' ? ymd(d).slice(0, 7) : ymd(d), getUuid: () => 'u' + (++uid),
     DigestAlgorithm: { MD5: 'MD5', SHA_256: 'SHA_256' }, computeDigest: (a, t) => [...crypto.createHash(a === 'SHA_256' ? 'sha256' : 'md5').update(t).digest()], base64Encode: b => Buffer.from(b).toString('base64') },
@@ -83,6 +87,7 @@ http.createServer((q, r) => { const f = path.join(ROOT, (q.url.split('?')[0] ===
   .listen(8766, async () => {
   const b = await chromium.launch();
   const p = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  if (SHIFT) { await p.clock.install({ time: now }); await p.clock.resume(); } // 15일부터 흐르는 시계
   p.on('pageerror', e => { console.error('PAGE ERROR', e); process.exit(1); });
   let promptAnswer = '';
   await p.addInitScript(() => { if (!localStorage.getItem('startSec')) localStorage.setItem('startSec', '"money"'); }); // 이 테스트는 가계부부터
