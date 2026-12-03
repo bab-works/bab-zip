@@ -1,10 +1,11 @@
-// 친구 탭: 신청 → 친구네 동네 → 집에 놀러 가서 공개 작품 보기·위시리스트 담기 / 기록의 「친구 집에 공개」 / 친구 기록에 내 별점 따로 남기기
+// 친구 탭(피드 · DM · 검색 · 홈): 피드 → 작품 시트에서 위시리스트 담기, 신청·수락, 친구 집, DM / 기록의 「친구 집에 공개」 / 친구 기록에 내 별점 따로 남기기
 const { chromium, devices } = require('playwright'), fs = require('fs'), http = require('http'), path = require('path'), assert = require('assert');
 http.createServer((q, r) => { const f = path.join(__dirname, '..', q.url.split('?')[0] === '/' ? 'index.html' : q.url.split('?')[0]); fs.readFile(f, (e, b) => { r.writeHead(e ? 404 : 200, { 'Content-Type': f.endsWith('.js') ? 'text/javascript' : f.endsWith('.png') ? 'image/png' : 'text/html' }); r.end(b); }); }).listen(8796, async () => {
   const b = await chromium.launch(), ctx = await b.newContext({ ...devices['iPhone 13'] }), p = await ctx.newPage(), posts = [];
   p.on('pageerror', e => { console.error('ERR', e.message); process.exit(1); });
   await ctx.addInitScript(() => { localStorage.setItem('pubDefault','true'); window.__askAuto = () => true; if (!localStorage.getItem('cfg')) void localStorage.setItem('startSec', '"friends"') || localStorage.setItem('cfg', JSON.stringify({ url: 'https://script.google.com/macros/s/x/exec', token: 'f0123456789a' })); });
-  let social = { friends: [{ name: '서현', icon: 'c3', intro: '책 좋아해요' }], incoming: ['준호'], outgoing: [], house: {}, ownerName: '서현' };
+  let social = { friends: [{ name: '서현', icon: 'c3', intro: '책 좋아해요' }], incoming: ['준호'], outgoing: [], house: {}, ownerName: '서현', dmUnread: 2 };
+  const dms = [{ id: 1, mine: false, text: '안녕 이 책 읽어 봐', at: 1764720000, seen: true }, { id: 2, mine: false, text: '진짜 좋아', at: 1764720060, seen: true }];
   await p.route('https://script.google.com/**', rt => {
     const q = rt.request(), u = q.url(); let body;
     if (q.method() === 'POST') {
@@ -12,42 +13,84 @@ http.createServer((q, r) => { const f = path.join(__dirname, '..', q.url.split('
       if (o.action === 'friendAccept') social = { ...social, incoming: [], friends: [...social.friends, { name: o.name, icon: '', intro: '' }] };
       if (o.action === 'friendRequest') social = { ...social, outgoing: [o.name] };
       if (o.action === 'friendRemove') social = { ...social, friends: social.friends.filter(f => f.name !== o.name), outgoing: social.outgoing.filter(n => n !== o.name) };
+      if (o.action === 'dmSend') { const m = { id: dms.length + 1, mine: true, text: o.text, at: Math.floor(Date.now() / 1000), seen: false }; dms.push(m); return rt.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, wrote: true, message: m }) }); }
       body = { ok: true, wrote: true, social };
-    } else body = /what=me/.test(u) ? { ok: true, role: 'friend', name: '민지', people: ['민지', '서현'], social }
+    } else body = /what=feed/.test(u) ? { ok: true, feed: [{ name: '서현', icon: 'c3', list: 'book', item: { id: 'b1', title: '페스트', author: '카뮈', stars: '😍', review: '명작', date: '2026-12-01' } }, { name: '서현', icon: 'c3', list: 'movie', item: { id: 'm1', title: '파묘', rating: '🙂', image: 'https://example.invalid/x.jpg' } }] }
+      : /what=dm&name=/.test(u) ? { ok: true, name: '서현', messages: dms.filter(m => m.id > +(new URL(u).searchParams.get('after') || 0)) }
+      : /what=dm/.test(u) ? { ok: true, threads: [{ name: '서현', icon: 'c3', last: { text: dms.at(-1).text, at: dms.at(-1).at, mine: dms.at(-1).mine }, unread: 2 }] }
+      : /what=me/.test(u) ? { ok: true, role: 'friend', name: '민지', people: ['민지', '서현'], social }
       : /what=house/.test(u) ? { ok: true, house: { name: '서현', icon: 'c3', intro: '책 좋아해요', items: { book: [{ id: 'b1', title: '페스트', author: '카뮈', stars: '😍', review: '명작' }, ...Array.from({ length: 8 }, (_, k) => ({ id: 'bx' + k, title: '가짜 긴 제목의 책 ' + k, stars: '🙂' }))], escape: [], board: [], movie: [{ id: 'm1', title: '파묘', rating: '🙂' }], play: [] } } }
       : /what=lists/.test(u) ? { ok: true, lists: { escape: [{ id: 's:owner:e9', theme: '오시리스', shop: '키이스케이프', rating: '😍', with: '민지', shared: '서현' }, { id: 'e1', theme: '사라진 목격자', rating: '🙂', others: [{ name: '서현', rating: '😫', review: '' }] }] } }
       : /what=habits/.test(u) ? { ok: true, habits: [] } : { ok: true, items: [], meta: { cats: [], budgets: {}, payments: [], rules: [], recurring: [] } };
     rt.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
   });
   await p.goto('http://localhost:8796/'); await p.waitForTimeout(900);
-  // 1) 친구 탭: 내 집, 받은 신청, 동네
-  assert.equal(await p.textContent('#appTitle'), '친구');
-  assert.match(await p.textContent('#myHouse'), /민지네 집/); assert.match(await p.textContent('#frIn'), /준호/);
-  assert.match(await p.textContent('#town'), /서현네 집[\s\S]*책 좋아해요/);
+  // 1) 친구 탭은 피드부터: 하단바 4칸, 받은 신청·안 읽은 메시지 숫자
+  assert.equal(await p.textContent('#appTitle'), '피드'); assert.equal(await p.isVisible('#frNav'), true); assert.equal(await p.isVisible('nav[aria-label="화면 이동"]'), false);
+  assert.deepEqual(await p.$$eval('#frNav [data-frtab]', b => b.map(x => x.textContent.trim())), ['피드', '2DM', '1검색', '홈']);
+  await p.waitForSelector('#feedList .post'); assert.match(await p.textContent('#feedList'), /서현[\s\S]*읽었어요[\s\S]*페스트[\s\S]*최고[\s\S]*명작/);
+  await p.waitForTimeout(500); assert.equal(await p.$eval('#feedList .post:nth-child(2) .cv', e => e.classList.contains('broken')), true, 'broken cover falls back to a title cover');
+  await p.screenshot({ path: require('os').tmpdir() + '/feed.png' });
+  // 작품 → 바텀시트 → 위시리스트에 담기 (기본 공개 설정을 따름)
+  await p.click('#feedList [data-feed="0"]'); await p.waitForSelector('#workSheet[open]');
+  assert.equal(await p.textContent('#wsTitle'), '페스트'); assert.match(await p.textContent('#wsMeta'), /카뮈[\s\S]*서현님의 기록/); assert.equal(await p.textContent('#wsWant'), '위시리스트에 담기');
+  await p.screenshot({ path: require('os').tmpdir() + '/work-sheet.png' });
+  await p.click('#wsWant'); await p.waitForTimeout(400); assert.equal(await p.textContent('#wsWant'), '담았어요');
+  const wl = posts.find(o => o.action === 'listSave' && o.list === 'buy'); assert.deepEqual([wl.item.title, wl.item.memo, wl.item.pub], ['페스트', '서현님 집에서', undefined]);
+  assert.deepEqual(posts.at(-1), { action: 'setPub', list: 'buy', id: wl.item.id, on: true, token: 'f0123456789a' }, 'new wishlist item follows default-public');
+  await p.click('#wsClose'); await p.waitForSelector('#workSheet', { state: 'hidden' });
+  // 2) 검색: 받은 신청 맨 위 → 수락, 아이디로 신청, 작품 찾기
+  await p.click('#frNav [data-frtab=search]'); assert.equal(await p.textContent('#appTitle'), '검색');
+  assert.match(await p.textContent('#frInCard'), /받은 친구 신청 1[\s\S]*준호/);
   await p.click('#frIn [data-fr=friendAccept]'); await p.waitForTimeout(400);
-  assert.deepEqual(posts.at(-1), { action: 'friendAccept', name: '준호', token: 'f0123456789a' }); assert.match(await p.textContent('#town'), /준호네 집/);
-  await p.fill('#frName', '지현'); await p.click('#frAdd button'); await p.waitForTimeout(400);
+  assert.deepEqual(posts.at(-1), { action: 'friendAccept', name: '준호', token: 'f0123456789a' }); assert.match(await p.textContent('#frMine'), /준호/); assert.equal(await p.isVisible('#frInCard'), false);
+  assert.match(await p.textContent('#frMineTitle'), /내 친구 2/); assert.match(await p.textContent('#frMine'), /서현[\s\S]*책 좋아해요[\s\S]*준호/);
+  await p.fill('#frName', '지현'); assert.equal(await p.textContent('#frSend'), '「지현」님에게 친구 신청'); await p.press('#frName', 'Enter'); await p.waitForTimeout(400);
   assert.equal(posts.at(-1).action, 'friendRequest'); assert.match(await p.textContent('#frOut'), /지현[\s\S]*기다리는 중/);
-  await p.screenshot({ path: require('os').tmpdir() + '/town.png' });
-  // 내 친구 목록: 초대해 준 친구는 못 끊고, 나머지는 친구 끊기
-  assert.match(await p.textContent('#frMine'), /내 친구 2명[\s\S]*서현[\s\S]*초대해 준 친구[\s\S]*준호/);
-  await p.click('#frMine [data-unfriend][data-n="준호"]'); await p.waitForTimeout(400);
-  assert.deepEqual(posts.at(-1), { action: 'friendRemove', name: '준호', token: 'f0123456789a' }); assert.doesNotMatch(await p.textContent('#town'), /준호/);
-  // 2) 서현네 집: 문이 열리고 방마다 작품 → 눌러서 위시리스트
-  await p.click('[data-house="서현"]'); await p.waitForSelector('#house.open'); await p.waitForSelector('#houseRooms .work');
-  assert.equal(await p.textContent('#houseTitle'), '서현네 집'); assert.match(await p.textContent('#houseRooms'), /책장[\s\S]*페스트[\s\S]*영화[\s\S]*파묘/);
+  await p.fill('#frName', '페스'); assert.match(await p.textContent('#frWorks'), /페스트[\s\S]*서현님이 읽었어요/); assert.equal(await p.isVisible('#frSend'), true);
+  await p.fill('#frName', '서'); assert.equal(await p.isVisible('#frSend'), true); await p.fill('#frName', '서현'); assert.equal(await p.isVisible('#frSend'), false, 'already a friend');
+  await p.fill('#frName', ''); await p.screenshot({ path: require('os').tmpdir() + '/search.png' });
+  // 친구 끊기는 그 친구 집의 「더 보기」에서 (초대해 준 친구는 메뉴가 없음)
+  await p.click('#frMine [data-house="준호"]'); await p.waitForSelector('#house[open]'); assert.equal(await p.isVisible('#houseMore'), true);
+  await p.click('#houseMore'); await p.waitForSelector('#pickSheet[open]'); await p.click('#pickList button:has-text("친구 끊기")'); await p.waitForTimeout(600);
+  assert.deepEqual(posts.filter(o => o.action === 'friendRemove').at(-1), { action: 'friendRemove', name: '준호', token: 'f0123456789a' }); await p.waitForSelector('#house', { state: 'hidden' });
+  assert.doesNotMatch(await p.textContent('#frMine'), /준호/);
+  // 3) 서현네 집: 오른쪽에서 밀려 들어옴, 프로필 + 방 칩 + 선반
+  await p.click('#frMine [data-house="서현"]'); await p.waitForSelector('#house[open]'); await p.waitForSelector('#houseRooms .work');
+  assert.equal(await p.$eval('#house', d => getComputedStyle(d).animationName), 'pushIn');
+  await p.waitForTimeout(400); await p.screenshot({ path: require('os').tmpdir() + '/house-top.png' });
+  assert.equal(await p.textContent('#houseTitle'), '서현'); assert.equal(await p.isVisible('#houseMore'), false, 'inviter cannot be unfriended here');
+  assert.match(await p.textContent('#houseHero'), /10[\s\S]*공개 기록[\s\S]*책 좋아해요[\s\S]*메시지/);
+  assert.match(await p.textContent('#houseRooms'), /읽은 책[\s\S]*페스트[\s\S]*영화[\s\S]*파묘/);
   assert.doesNotMatch(await p.textContent('#houseRooms'), /방탈출/, 'empty rooms hidden');
   // 책이 많아도 집 화면은 옆으로 안 밀리고, 선반만 옆으로 넘김
   assert.ok(await p.$eval('#house', d => d.scrollWidth <= d.clientWidth + 1), 'house does not scroll sideways');
   assert.ok(await p.$eval('#houseRooms .shelf', s => s.scrollWidth > s.clientWidth && s.clientWidth <= innerWidth), 'the shelf scrolls instead');
-  await p.click('#houseRooms .work[data-k=book]'); await p.waitForTimeout(400);
-  const wl = posts.find(o => o.action === 'listSave' && o.list === 'buy'); assert.deepEqual([wl.item.title, wl.item.memo, wl.item.pub], ['페스트', '서현님 집에서', undefined]);
-  assert.deepEqual(posts.at(-1), { action: 'setPub', list: 'buy', id: wl.item.id, on: true, token: 'f0123456789a' }, 'new wishlist item follows default-public');
-  await p.waitForTimeout(1300); await p.screenshot({ path: require('os').tmpdir() + '/house.png' });
+  await p.click('#houseRooms .work[data-k=book]'); await p.waitForSelector('#workSheet[open]');
+  assert.equal(await p.textContent('#wsWant'), '위시리스트에 있어요'); assert.equal(await p.isDisabled('#wsWant'), true);
+  await p.click('#wsClose'); await p.waitForSelector('#workSheet', { state: 'hidden' });
+  await p.click('#houseRooms .work[data-k=movie]'); await p.waitForSelector('#workSheet[open]'); await p.click('#wsWant'); await p.waitForTimeout(400);
+  assert.equal(posts.filter(o => o.action === 'listSave').at(-1).list, 'movieWant'); await p.click('#wsClose'); await p.waitForSelector('#workSheet', { state: 'hidden' });
+  await p.waitForTimeout(400); await p.screenshot({ path: require('os').tmpdir() + '/house.png' });
   for (const k of ['clay', 'ios', 'linear']) { await p.evaluate(k => document.documentElement.dataset.skin = k, k); await p.waitForTimeout(200); await p.screenshot({ path: require('os').tmpdir() + `/house-${k}.png` }); }
   await p.evaluate(() => setSkin(skin()));
-  await p.click('#houseClose');
-  // 3) 방탈출: 친구 평가가 내 줄에 함께 / 친구 기록 → 내 평가 남기기 → 한 줄로 합쳐짐 + 공개 켜기
+  // 4) 집에서 메시지 → 대화: 받은 메시지, 보내기
+  await p.click('#houseDm'); await p.waitForSelector('#chat[open]'); await p.waitForSelector('#chatLog li:has-text("진짜 좋아")');
+  assert.equal(await p.textContent('#chatTitle'), '서현'); assert.equal(await p.isDisabled('#chatSend'), true);
+  await p.fill('#chatText', '고마워 읽어 볼게'); await p.click('#chatSend'); await p.waitForTimeout(500);
+  assert.deepEqual(posts.at(-1), { action: 'dmSend', name: '서현', text: '고마워 읽어 볼게', token: 'f0123456789a' });
+  assert.equal(await p.locator('#chatLog li.mine').count(), 1); assert.equal(await p.locator('#chatLog li.pending').count(), 0);
+  await p.waitForTimeout(4300); assert.equal(await p.locator('#chatLog li.mine').count(), 1, 'polling does not duplicate my message');
+  await p.screenshot({ path: require('os').tmpdir() + '/chat.png' });
+  await p.click('#chatClose'); await p.waitForSelector('#chat', { state: 'hidden' }); await p.click('#houseClose'); await p.waitForSelector('#house', { state: 'hidden' });
+  // 5) DM 목록 · 홈(친구가 보는 내 집)
+  await p.click('#frNav [data-frtab=dm]'); await p.waitForTimeout(400); assert.equal(await p.textContent('#appTitle'), '메시지');
+  assert.match(await p.textContent('#dmList'), /서현[\s\S]*나: 고마워 읽어 볼게/);
+  await p.screenshot({ path: require('os').tmpdir() + '/dm.png' });
+  await p.click('#frNav [data-frtab=home]'); await p.waitForTimeout(400); assert.equal(await p.textContent('#appTitle'), '민지');
+  assert.match(await p.textContent('#myHouse'), /공개 기록[\s\S]*친구[\s\S]*민지[\s\S]*한 줄 소개를 써 보세요/);
+  await p.screenshot({ path: require('os').tmpdir() + '/home.png' });
+  // 6) 방탈출: 친구 평가가 내 줄에 함께 / 친구 기록 → 내 평가 남기기 → 한 줄로 합쳐짐 + 공개 켜기
   await p.evaluate(() => setSection('escape')); await p.waitForTimeout(500);
   if (await p.locator('#lViews [data-v=list]').count()) await p.click('#lViews [data-v=list]');
   assert.match(await p.textContent('#v-lists'), /서현 😫/);

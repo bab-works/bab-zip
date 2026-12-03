@@ -561,9 +561,6 @@
   .upd-hero { font-size:2.4rem; text-align:center; animation:pop .6s var(--spring); } @keyframes pop { from { transform:scale(.3); opacity:0; } }
   .upd-list { display:grid; gap:10px; max-height:46vh; overflow:auto; } .upd-list .notice { background:var(--fill); border-radius:14px; padding:12px 14px; }
   /* 친구 탭: 집 · 동네 · 놀러 가기 */
-  .my-house { display:flex; gap:14px; align-items:center; } .my-house > div { flex:1; min-width:0; display:grid; gap:4px; }
-  .my-house small { color:var(--muted); font-size:.76rem; line-height:1.4; } .my-house input { margin-top:4px; }
-  .fr-add { display:flex; gap:8px; } .fr-add input { flex:1; min-width:0; }
   .fr-list { list-style:none; margin:8px 0 0; padding:0; } .fr-list h2 { font-size:.9rem; margin:6px 0; }
   .fr-list li { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 0; border-top:1px solid var(--line); } .fr-list small { color:var(--muted); }
   .fr-who { display:flex; align-items:center; gap:8px; } .fr-av { width:28px; height:28px; border-radius:50%; background:var(--fill) center/cover; flex:none; }
@@ -610,30 +607,106 @@
   .pub-row input { width:46px; height:28px; appearance:none; -webkit-appearance:none; border-radius:99px; background:var(--fill); position:relative; flex:none; transition:background .2s; margin:0; }
   .pub-row input::after { content:''; position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.2); transition:transform .25s var(--spring); }
   .pub-row input:checked { background:var(--accent); } .pub-row input:checked::after { transform:translateX(18px); }
-  /* 친구 집: 내가 고른 테마(배경·카드·강조색·그림자) 그대로. 들어갈 때는 동네의 그 집이 커지며 문으로 들어가는 느낌 */
-  dialog#house { width:100vw; height:100dvh; max-width:none; max-height:none; margin:0; padding:0; border:0; border-radius:0; background:var(--bg); color:var(--fg); overflow:auto; overflow-x:hidden; box-shadow:none; }
-  dialog#house::backdrop { background:var(--bg); }
-  .house-top { position:sticky; top:0; z-index:2; display:flex; gap:6px; align-items:center; padding:calc(env(safe-area-inset-top) + 10px) 12px 8px; background:var(--bg); }
-  .house-body { padding:4px 16px calc(env(safe-area-inset-bottom) + 28px); display:grid; grid-template-columns:minmax(0, 1fr); gap:14px; } /* 칸이 내용(표지 줄) 폭만큼 늘어나 화면 밖으로 나가지 않게 → 선반만 옆으로 넘김 */
-  .rooms { min-width:0; } .house-hero > div { flex:1; min-width:0; }
-  .house-hero b { font-size:1.05rem; } .house-hero p { margin:3px 0 8px; color:var(--muted); font-size:.85rem; line-height:1.45; word-break:keep-all; }
-  /* 친구 탭도 다른 탭과 같은 모양: 둥근 프로필(목록 썸네일 크기) · 카드 안 목록 · 회색 칩 */
-  .h-av { display:block; width:44px; height:44px; border-radius:50%; flex:none; background:var(--fill) center/cover; } .h-av.big { width:56px; height:56px; }
-  .town li { cursor:pointer; } .town li div { flex:1; min-width:0; } .town li small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .town .chev { color:var(--muted); font-weight:400; }
-  .house-hero { display:block; } .hh { display:flex; gap:14px; align-items:center; } .hh > div { flex:1; min-width:0; } .house-hero .l-genre { margin:12px -20px 0; padding:0 20px; }
-  .room h2 { margin:0 0 10px; } .room h2 small { color:var(--muted); font-weight:600; margin-left:4px; }
+  /* ── 친구 탭 (인스타그램처럼 하단바 4칸: 피드 · DM · 검색 · 홈) ── */
+  :root { --ease-drawer:cubic-bezier(.32,.72,0,1); }
+  .fr-pane { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; padding-bottom:90px; }
+  .nav-ic { position:relative; display:inline-grid; }
+  .nbadge { position:absolute; top:-3px; right:-8px; min-width:16px; height:16px; padding:0 4px; border-radius:99px; background:var(--out); color:#fff; font-size:.625rem; font-weight:700; line-height:16px; text-align:center; font-variant-numeric:tabular-nums; }
+  .count { color:var(--muted); font-weight:600; font-variant-numeric:tabular-nums; }
+  .h-av { display:block; width:44px; height:44px; border-radius:50%; flex:none; background:var(--fill) center/cover; } .h-av.sm { width:32px; height:32px; } .h-av.big { width:80px; height:80px; }
+  /* 생성 표지: 사진이 없거나 못 불러오면 제목 글자 + 제목에서 고른 색 (책장 등과 같은 방식) */
+  .cv { position:relative; display:block; overflow:hidden; background:var(--fill); }
+  .cv img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  .cv .gen { position:absolute; inset:0; display:flex; flex-direction:column; justify-content:space-between; padding:10% 9%; background:var(--c); color:#fff; text-align:left; }
+  .cv .gen b { font-size:var(--fs, .8rem); line-height:1.25; font-weight:700; display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; word-break:keep-all; }
+  .cv .gen svg.i { width:18px; height:18px; opacity:.7; }
+  .cv img + .gen { display:none; } .cv.broken img { display:none; } .cv.broken .gen { display:flex; }
+  /* 피드 */
+  .feed { list-style:none; margin:0; padding:0; display:grid; gap:14px; }
+  .post { background:var(--glass); border-radius:20px; overflow:hidden; box-shadow:var(--shadow); }
+  .post-who { display:flex; align-items:center; gap:10px; width:100%; min-height:52px; padding:8px 14px; background:none; border-radius:0; box-shadow:none; text-align:left; color:inherit; font:inherit; }
+  .post-who > span:not(.h-av) { flex:1; min-width:0; display:grid; } .post-who b { font-size:.9rem; } .post-who small { color:var(--muted); font-size:.74rem; }
+  .post-media { display:grid; place-items:center; width:100%; padding:18px 0; border-radius:0; box-shadow:none; background:var(--fill); position:relative; overflow:hidden; }
+  .post-media .cv { width:46%; max-width:180px; aspect-ratio:2/3; border-radius:10px; box-shadow:0 8px 24px rgba(0,0,0,.18); --fs:1rem; }
+  .post-body { padding:12px 14px 14px; display:grid; gap:4px; } .post-body b { font-size:.95rem; } .post-body p { margin:0; font-size:.88rem; line-height:1.5; word-break:keep-all; white-space:pre-line; }
+  .post-body .hint { margin:0; }
+  .fr-empty { text-align:center; padding:36px 16px; color:var(--muted); line-height:1.6; display:grid; gap:12px; justify-items:center; } .fr-empty b { color:var(--fg); font-size:1rem; }
+  .skel { background:linear-gradient(90deg, var(--fill), color-mix(in srgb, var(--fill) 40%, transparent), var(--fill)); background-size:200% 100%; animation:skel 1.2s linear infinite; border-radius:12px; }
+  @keyframes skel { to { background-position:-200% 0; } }
+  .post.skel { height:300px; }
+  /* DM 목록 */
+  .dm-list, .fr-list { list-style:none; margin:0; padding:0; }
+  .dm-row, .fr-row { display:flex; align-items:center; gap:12px; width:100%; min-height:60px; padding:8px 0; background:none; box-shadow:none; border-radius:0; color:inherit; font:inherit; text-align:left; }
+  .dm-list li + li, .fr-list li + li { border-top:1px solid var(--line); }
+  .dm-row > span:not(.h-av), .fr-row > span:not(.h-av) { flex:1; min-width:0; display:grid; gap:2px; }
+  .dm-row small, .fr-row small { color:var(--muted); font-size:.8rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .dm-row.unread b, .dm-row.unread small { color:var(--fg); font-weight:700; }
+  .dm-row time { color:var(--muted); font-size:.74rem; flex:none; font-variant-numeric:tabular-nums; }
+  .udot { width:8px; height:8px; border-radius:50%; background:var(--accent); flex:none; }
+  .fr-list li { display:flex; align-items:center; gap:8px; } .fr-list li > .row { flex:none; gap:6px; }
+  .fr-list .fr-row { flex:1; min-width:0; }
+  .mini { flex:none; } .mini .cv { width:40px; height:56px; border-radius:6px; --fs:.5rem; } .mini .gen svg.i { display:none; }
+  /* 검색 */
+  .fr-find { display:flex; align-items:center; gap:8px; padding:0 14px; min-height:48px; border-radius:14px; background:var(--glass); box-shadow:var(--shadow); }
+  .fr-find input { flex:1; min-width:0; border:0; background:none; padding:12px 0; font-size:1rem; box-shadow:none; outline:none; }
+  .fr-find:focus-within { box-shadow:0 0 0 2px var(--accent); } .fr-find svg.i { color:var(--muted); }
+  .fr-send { width:100%; min-height:48px; } .fr-hint { margin:0 4px; }
+  /* 홈: 인스타 프로필처럼 (큰 동그라미 · 숫자 · 이름 · 소개 · 방 칩) */
+  .fr-profile { display:grid; gap:10px; padding:4px 4px 0; }
+  .profile-top { display:flex; align-items:center; gap:18px; }
+  .stats { flex:1; display:flex; justify-content:space-around; text-align:center; }
+  .stats b { display:block; font-size:1.15rem; font-variant-numeric:tabular-nums; } .stats small { color:var(--muted); font-size:.76rem; }
+  .fr-profile h2 { margin:0; font-size:1rem; }
+  .intro { justify-self:start; margin:0; padding:0; background:none; box-shadow:none; border-radius:0; color:inherit; font:inherit; font-size:.9rem; line-height:1.5; text-align:left; word-break:keep-all; min-height:24px; }
+  .intro.empty { color:var(--muted); } .intro svg.i { width:14px; height:14px; color:var(--muted); margin-left:4px; vertical-align:-2px; }
+  #houseIntro { width:100%; }
+  .fr-profile .hint { margin:0; }
+  .profile-acts { display:flex; gap:8px; } .profile-acts button { flex:1; min-height:44px; display:flex; align-items:center; justify-content:center; gap:6px; border-radius:12px; background:var(--glass); box-shadow:var(--shadow); color:var(--fg); font-weight:600; }
+  .room-tabs { position:sticky; top:var(--tabs-top, 0px); z-index:2; display:flex; gap:6px; overflow-x:auto; margin:0 -16px; padding:8px 16px; background:var(--bg); scrollbar-width:none; }
+  .room-tabs::-webkit-scrollbar { display:none; }
+  .room-tabs button { flex:none; min-height:36px; padding:0 14px; border-radius:99px; background:var(--glass); box-shadow:var(--shadow); color:var(--fg); font-size:.84rem; font-weight:600; white-space:nowrap; }
+  .rooms { min-width:0; display:grid; gap:18px; grid-template-columns:minmax(0,1fr); }
+  .room h3 { margin:0 0 10px; font-size:.95rem; scroll-margin-top:110px; }
   .shelf { display:flex; gap:12px; overflow-x:auto; margin:0 -16px; padding:2px 16px 6px; scroll-snap-type:x mandatory; scroll-padding:0 16px; }
-  .work { flex:none; width:96px; scroll-snap-align:start; display:grid; gap:6px; justify-items:start; background:none; border:0; padding:0; color:inherit; font:inherit; text-align:left; cursor:pointer; transition:transform .3s var(--spring); }
-  .work:active { transform:scale(.95); }
+  .work { flex:none; width:96px; scroll-snap-align:start; display:grid; gap:6px; justify-items:start; background:none; border:0; padding:0; color:inherit; font:inherit; text-align:left; cursor:pointer; box-shadow:none; border-radius:0; transition:transform .16s var(--ease-out); }
+  .work:active { transform:scale(.97); }
   html[data-skin] .work { box-shadow:none !important; background:none !important; border-radius:0 !important; } /* 테마의 단추 모양(입체 그림자 등)은 표지에만 */
-  .work img, .work .em { width:96px; height:136px; object-fit:cover; border-radius:12px; box-shadow:var(--shadow); display:grid; place-items:center; font-size:2rem; background:var(--fill); }
-  .work b { font-size:.78rem; line-height:1.3; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; word-break:keep-all; } .work small { font-size:.85rem; min-height:1em; }
-  .house-empty { text-align:center; padding:28px 12px; color:var(--muted); line-height:1.6; }
-  .h-enter { display:none !important; } /* 문 열리는 확대 화면은 이 화면에만 있어 빼고, 다른 화면처럼 살짝 올라오며 나타남 */
-  dialog#house.open .h-enter { animation:enterFade .7s var(--ease-out) .25s forwards; }
-  @keyframes enterZoom { to { transform:scale(9); } } @keyframes enterFade { to { opacity:0; visibility:hidden; } }
-  dialog#house.open .house-body { animation:houseIn .35s var(--ease-out) both; } @keyframes houseIn { from { opacity:0; transform:translateY(14px); } }
-  @media (prefers-reduced-motion: reduce) { .h-enter { display:none; } dialog#house.open .house-body { animation:none; } }
+  .work .cv { width:96px; height:136px; border-radius:10px; box-shadow:var(--shadow); --fs:.74rem; }
+  .work b { font-size:.78rem; line-height:1.3; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; word-break:keep-all; } .work small { font-size:.74rem; color:var(--muted); min-height:1em; }
+  .house-empty { text-align:center; padding:28px 12px; color:var(--muted); line-height:1.6; display:grid; gap:12px; justify-items:center; }
+  /* 오른쪽에서 밀려 들어오는 전체 화면 (친구 집 · 대화) */
+  dialog.push { width:100vw; height:100dvh; max-width:none; max-height:none; margin:0; padding:0; border:0; border-radius:0; background:var(--bg); color:var(--fg); overflow:auto; overflow-x:hidden; overscroll-behavior:contain; box-shadow:none; animation:pushIn .32s var(--ease-drawer); }
+  dialog.push::backdrop { background:rgba(0,0,0,.2); }
+  dialog.push.closing { animation:pushOut .24s var(--ease-drawer) forwards; }
+  @keyframes pushIn { from { transform:translateX(100%); } } @keyframes pushOut { to { transform:translateX(100%); } }
+  .push-top { position:sticky; top:0; z-index:3; display:flex; gap:4px; align-items:center; padding:calc(env(safe-area-inset-top) + 6px) 8px 6px; background:var(--bg); }
+  .push-top h1 { flex:1; min-width:0; margin:0; font-size:1.06rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .push-top .icon-btn { width:44px; height:44px; color:var(--fg); }
+  .house-body { padding:4px 16px calc(env(safe-area-inset-bottom) + 28px); display:grid; grid-template-columns:minmax(0,1fr); gap:14px; }
+  #house { --tabs-top:calc(env(safe-area-inset-top) + 56px); }
+  /* 대화 */
+  #chat { display:none; } #chat[open] { display:flex; flex-direction:column; overflow:hidden; }
+  .chat-who h1 { text-align:left; }
+  .chat-who { flex:1; min-width:0; display:flex; align-items:center; gap:10px; background:none; box-shadow:none; border-radius:0; padding:0; color:inherit; font:inherit; min-height:44px; }
+  .chat-log { flex:1; overflow-y:auto; overscroll-behavior:contain; list-style:none; margin:0; padding:8px 14px 12px; display:flex; flex-direction:column; gap:4px; }
+  .chat-log li { max-width:78%; align-self:flex-start; padding:9px 13px; border-radius:20px; background:var(--glass); box-shadow:var(--shadow); font-size:.94rem; line-height:1.45; white-space:pre-wrap; word-break:break-word; }
+  .chat-log li.mine { align-self:flex-end; background:var(--accent); color:#fff; box-shadow:none; }
+  .chat-log li.pending { opacity:.6; } .chat-log li.failed { background:var(--out); }
+  .chat-log li.day, .chat-log li.note { align-self:center; background:none; box-shadow:none; color:var(--muted); font-size:.74rem; padding:12px 0 4px; max-width:none; text-align:center; }
+  .chat-log li.seen { align-self:flex-end; background:none; box-shadow:none; color:var(--muted); font-size:.7rem; padding:0 4px; }
+  .chat-log li.failed-note { align-self:flex-end; background:none; box-shadow:none; padding:0; } .chat-log li.failed-note button { min-height:32px; font-size:.78rem; }
+  .chat-form { display:flex; align-items:flex-end; gap:8px; padding:8px 12px calc(env(safe-area-inset-bottom) + 8px); border-top:1px solid var(--line); background:var(--bg); }
+  .chat-form textarea { flex:1; min-width:0; resize:none; background:var(--glass); border:1px solid var(--line); max-height:120px; border-radius:22px; padding:11px 16px; font:inherit; font-size:1rem; line-height:1.35; }
+  .chat-form .icon-btn { width:44px; height:44px; border-radius:50%; background:var(--accent); color:#fff; flex:none; }
+  .chat-form .icon-btn:disabled { background:var(--fill); color:var(--muted); }
+  /* 작품 바텀시트 */
+  .ws-top { display:flex; gap:16px; align-items:flex-start; }
+  .ws-cover .cv { width:104px; height:148px; border-radius:10px; box-shadow:0 8px 20px rgba(0,0,0,.16); --fs:.84rem; }
+  .ws-info { flex:1; min-width:0; display:grid; gap:4px; } .ws-info h2 { margin:0; font-size:1.1rem; line-height:1.35; word-break:keep-all; } .ws-info p { margin:0; }
+  .ws-rate { font-weight:700; color:var(--accent); }
+  .ws-review { margin:14px 0 4px; font-size:.92rem; line-height:1.6; white-space:pre-line; word-break:keep-all; } .ws-review:empty { display:none; }
+  #workSheet .sheet-foot { justify-content:flex-end; gap:8px; }
+  @media (prefers-reduced-motion: reduce) { dialog.push, dialog.push.closing { animation:fadeIn .2s ease; } .skel { animation:none; } .work:active { transform:none; } }
   /* 당겨서 새로고침 */
   .ptr { position:fixed; top:calc(env(safe-area-inset-top) + 8px); left:0; right:0; margin:0 auto; width:40px; height:40px; border-radius:50%; z-index:9; display:grid; place-items:center;
     background:var(--glass); box-shadow:0 4px 16px rgba(0,0,0,.12); color:var(--accent); opacity:0; transform:translateY(calc(var(--pull, 0px) - 56px)) rotate(calc(var(--pull, 0px) * 4)); pointer-events:none; }
@@ -733,6 +806,7 @@
   /* 키보드(특히 높이가 큰 서드파티 키보드)가 올라오면 입력 창도 키보드 위로 */
   dialog[open] { margin-bottom:var(--kb, 0px); max-height:calc(92vh - var(--kb, 0px)); }
   dialog.sheet[open] { max-height:calc(88vh - var(--kb, 0px)); }
+  dialog.push[open] { margin:0; max-height:none; height:calc(100dvh - var(--kb, 0px)); } /* 전체 화면 · 대화는 키보드 위까지 */
   .widget-steps { margin:0 0 10px; padding-left:20px; } .widget-pick { display:grid; gap:8px; } .widget-pick button { min-height:44px; }
   .login-forgot { align-self:center; color:var(--muted); } .sheet .ok-msg { color:var(--accent); }
   .login-more { display:flex; justify-content:center; gap:10px; } .login-more a { padding:6px 12px; color:var(--muted); text-decoration:none; font-size:0.765rem; }
@@ -908,8 +982,6 @@
   .hint, .tx small, .daily-x, .cal button small, nav button, #status { font-size:max(13px,.765rem); }
   .enter { animation:pageIn .19s ease-out; }
   @keyframes pageIn { from { opacity:.7; transform:translateY(4px); } }
-  dialog#house.open .house-body { animation:houseIn .2s ease-out both; }
-  dialog#house.open .h-enter { animation:enterFade .18s ease-out forwards; pointer-events:none; }
   .flow-info { gap:8px; }
   #reviewTools:has(#fReview[hidden]) { display:none; }
   #reviewTools summary { cursor:pointer; padding:10px; font-weight:600; }
@@ -922,7 +994,6 @@
   html[data-skin="cuberto"] .card { border-radius:24px; }
   html[data-skin="cuberto"] .card:active { transform:none; }
   :root[data-skin="linear"] { --muted:#a5abb5; --line:rgba(255,255,255,.16); }
-  @media (prefers-reduced-motion:reduce) { dialog#house.open .house-body { animation:none; } }
   /* 글자를 쓰는 칸에는 입력 위치를 표시하고, 버튼은 누르는 효과만 보여 준다. */
   html.pointer-focus :is(button, summary, a[href], select, [role="button"], [role="switch"], .wcol, input[type="checkbox"], input[type="radio"]):focus,
   html.pointer-focus :is(.rate-pick, .seg, .switch) input:focus + :is(span, i) { outline:none; }
@@ -972,6 +1043,11 @@
   <symbol id="i-l-movieWant" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></symbol>
   <symbol id="i-l-playWant" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></symbol>
   <symbol id="i-l-wish" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></symbol>
+  <symbol id="i-feed" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M3 9h18M9 21V9"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.2A8 8 0 1 1 20 12z"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></symbol>
@@ -1088,12 +1164,18 @@
     <div class="card"><h2>위시리스트</h2><div id="dashWish" class="dash-wishes"></div></div>
   </section>
   <section id="v-friends" hidden>
-    <div class="card my-house" id="myHouse"></div>
-    <div class="card"><h2>친구 맺기</h2>
-      <form id="frAdd" class="fr-add"><input id="frName" maxlength="20" placeholder="친구 이름(아이디)" autocomplete="off" aria-label="친구 이름"><button class="primary">신청</button></form>
-      <p class="hint">친구가 되면 서로 「함께한 사람」에 태그할 수 있고, 서로의 집에 놀러 갈 수 있어요. 친구 목록은 나만 봐요</p>
-      <ul id="frIn" class="fr-list"></ul><ul id="frOut" class="fr-list"></ul><ul id="frMine" class="fr-list"></ul></div>
-    <div class="card"><h2>친구네 동네</h2><ul id="town" class="tx dash-list town"></ul></div>
+    <div id="fr-feed" class="fr-pane"><ul id="feedList" class="feed" aria-label="친구들의 새 기록"></ul></div>
+    <div id="fr-dm" class="fr-pane" hidden><div class="card"><ul id="dmList" class="dm-list" aria-label="대화"></ul></div></div>
+    <div id="fr-search" class="fr-pane" hidden>
+      <form id="frAdd" class="fr-find" role="search"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input id="frName" type="search" maxlength="20" placeholder="친구 아이디 · 작품 제목" autocomplete="off" aria-label="친구 아이디나 작품 제목" enterkeyhint="search"></form>
+      <button type="button" id="frSend" class="primary fr-send" hidden></button>
+      <div class="card" id="frInCard" hidden><h2>받은 친구 신청 <span class="count" id="frInN"></span></h2><ul id="frIn" class="fr-list"></ul></div>
+      <div class="card" id="frMineCard"><h2 id="frMineTitle">내 친구</h2><ul id="frMine" class="fr-list"></ul></div>
+      <div class="card" id="frWorksCard" hidden><h2>친구들이 기록한 작품</h2><ul id="frWorks" class="fr-list"></ul></div>
+      <div class="card" id="frOutCard" hidden><h2>보낸 친구 신청</h2><ul id="frOut" class="fr-list"></ul></div>
+      <p class="hint fr-hint">친구가 되면 서로 「함께한 사람」에 태그하고, 서로의 집에 놀러 가고, 메시지를 주고받을 수 있어요. 친구 목록은 나만 봐요.</p>
+    </div>
+    <div id="fr-home" class="fr-pane" hidden><div id="myHouse"></div><div id="myRooms" class="rooms"></div></div>
   </section>
   <section id="v-notice" hidden>
     <div class="seg ntabs" role="tablist" aria-label="공지사항 보기"><button type="button" data-nt="news" aria-pressed="true">공지</button><button type="button" data-nt="guide">설치 방법</button><button type="button" data-nt="faq">Q&amp;A</button><button type="button" data-nt="road">개선 중</button></div>
@@ -1182,6 +1264,12 @@
   <button type="button" data-search><svg class="i"><use href="#i-search"/></svg>검색</button>
 </nav>
 <nav id="lNav" aria-label="목록 종류" hidden></nav>
+<nav id="frNav" aria-label="친구 화면" hidden>
+  <button type="button" data-frtab="feed" aria-current="page"><svg class="i" aria-hidden="true"><use href="#i-feed"/></svg>피드</button>
+  <button type="button" data-frtab="dm"><span class="nav-ic"><svg class="i" aria-hidden="true"><use href="#i-chat"/></svg><b class="nbadge" id="dmBadge" hidden></b></span>DM</button>
+  <button type="button" data-frtab="search"><span class="nav-ic"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><b class="nbadge" id="reqBadge" hidden></b></span>검색</button>
+  <button type="button" data-frtab="home"><svg class="i" aria-hidden="true"><use href="#i-s-home"/></svg>홈</button>
+</nav>
 <!-- iOS 26처럼 검색은 아래: 가계부는 탭 바 옆 동그란 검색 단추 → 누르면 탭 바 자리가 검색창으로, 취미 목록은 아래 검색창 -->
 <button id="searchBtn" class="sbtn" aria-label="검색"><svg class="i"><use href="#i-search"/></svg></button>
 <div id="sbar" class="sbar" role="search"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
@@ -1471,10 +1559,24 @@
     <p class="hint">바꾼 아이콘은 홈 화면의 하트를 지우고 사파리에서 다시 「홈 화면에 추가」하면 적용돼요.</p></div>
   <div class="row sheet-foot" style="justify-content:flex-end;margin-top:14px"><button type="button" id="themeClose">완료</button></div>
 </dialog>
-<dialog id="house" aria-labelledby="houseTitle">
-  <div class="h-enter" id="houseEnter" aria-hidden="true"></div>
-  <header class="house-top"><button type="button" id="houseClose" class="icon-btn" aria-label="나가기">‹</button><h1 id="houseTitle"></h1></header>
-  <div class="house-body"><div class="card house-hero" id="houseHero"></div><div id="houseRooms" class="rooms"></div></div>
+<dialog id="house" class="push" aria-labelledby="houseTitle">
+  <header class="push-top"><button type="button" id="houseClose" class="icon-btn" aria-label="뒤로"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg></button><h1 id="houseTitle"></h1>
+    <button type="button" id="houseDm" class="icon-btn" aria-label="메시지 보내기"><svg class="i" aria-hidden="true"><use href="#i-chat"/></svg></button>
+    <button type="button" id="houseMore" class="icon-btn" aria-label="더 보기"><svg class="i" aria-hidden="true"><use href="#i-more"/></svg></button></header>
+  <div class="house-body"><div id="houseHero"></div><div id="houseRooms" class="rooms"></div></div>
+</dialog>
+<dialog id="chat" class="push" aria-labelledby="chatTitle">
+  <header class="push-top"><button type="button" id="chatClose" class="icon-btn" aria-label="뒤로"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg></button>
+    <button type="button" id="chatWho" class="chat-who"><span id="chatAv" class="h-av sm" aria-hidden="true"></span><h1 id="chatTitle"></h1></button></header>
+  <ol id="chatLog" class="chat-log" aria-live="polite" aria-label="메시지"></ol>
+  <form id="chatForm" class="chat-form"><textarea id="chatText" rows="1" maxlength="1000" placeholder="메시지 보내기" aria-label="메시지" enterkeyhint="send"></textarea>
+    <button type="submit" id="chatSend" class="icon-btn" aria-label="보내기" disabled><svg class="i" aria-hidden="true"><use href="#i-send"/></svg></button></form>
+</dialog>
+<dialog id="workSheet" class="sheet" aria-labelledby="wsTitle">
+  <div class="sheet-grab" aria-hidden="true"><span></span></div>
+  <div class="ws-top"><div id="wsCover" class="ws-cover"></div><div class="ws-info"><h2 id="wsTitle"></h2><p id="wsMeta" class="hint"></p><p id="wsRate" class="ws-rate"></p></div></div>
+  <p id="wsReview" class="ws-review"></p>
+  <div class="row sheet-foot"><button type="button" id="wsClose">닫기</button><button type="button" id="wsWant" class="primary"></button></div>
 </dialog>
 <dialog id="updSheet" class="sheet" aria-labelledby="updTitle">
   <div class="sheet-grab" aria-hidden="true"><span></span></div>

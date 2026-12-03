@@ -1,5 +1,5 @@
 const $ = s => document.querySelector(s);
-const APP_VERSION = 'gagyebu-v122'; // sw.js의 CACHE와 같아야 함 (tests/version.js가 확인)
+const APP_VERSION = 'gagyebu-v123'; // sw.js의 CACHE와 같아야 함 (tests/version.js가 확인)
 // 터치로 연 창의 자동 포커스와 키보드로 이동한 위치를 구분한다.
 document.addEventListener('pointerdown', () => {
   document.documentElement.classList.add('pointer-focus');
@@ -9,7 +9,7 @@ document.addEventListener('keydown', e => {
 }, true);
 const TYPES = ['지출', '수입', '환불', '이체'];
 const SHOW_MAX = 300; // 내역은 최대 300건만 그림 (검색·필터로 좁히면 됨)
-const accountKeys = ['me', 'lists', 'habits', 'data2', 'diary', 'pending', 'lockId', 'sec', 'bookGoal', 'splitAcct', 'lastPay', 'payRecent', 'pubDefault', 'habitColors', 'pushSent', 'tmdbRecent'];
+const accountKeys = ['me', 'lists', 'habits', 'data2', 'diary', 'pending', 'lockId', 'sec', 'bookGoal', 'splitAcct', 'lastPay', 'payRecent', 'pubDefault', 'habitColors', 'pushSent', 'tmdbRecent', 'feed', 'dmThreads', 'frTab'];
 let accountScope = '';
 const storageKey = k => accountScope && accountKeys.includes(k) ? accountScope + ':' + k : k;
 const store = {
@@ -255,9 +255,10 @@ const DIRECT_FRIEND_SERVER = true;
 function directFriendUrl(body, qs) {
   // 주인은 책·영화 검색, 그리고 가계부가 서버(D1)로 옮겨졌으면 가계부 읽기도 바로
   const what = new URLSearchParams(qs).get('what'), ownerDiary = me.role === 'owner' && (body ? body.action === 'diarySave' : what === 'diary');
-  const ownerSearch = ownerDiary || (me.role === 'owner' && !body && (['book', 'movie'].includes(what) || (what === 'ledger' && me.ledger === 'd1')));
+  const ownerSocial = me.role === 'owner' && (body ? body.action === 'dmSend' : ['feed', 'dm'].includes(what)); // 피드·DM도 시트를 거치지 않고 바로 (느리면 대화가 끊겨 보임)
+  const ownerSearch = ownerDiary || ownerSocial || (me.role === 'owner' && !body && (['book', 'movie'].includes(what) || (what === 'ledger' && me.ledger === 'd1')));
   if (!DIRECT_FRIEND_SERVER || cfg.url !== SHEET_URL || me.token !== cfg.token || (me.role !== 'friend' && !ownerSearch)) return '';
-  if (!body && !['me','lists','house','habits','movie','book','ledger','diary'].includes(what)) return '';
+  if (!body && !['me','lists','house','habits','movie','book','ledger','diary','feed','dm'].includes(what)) return '';
   return /^https:\/\/bab-zip-friends\.[a-z0-9-]+\.workers\.dev\/?$/.test(me.workerUrl || '') ? me.workerUrl : '';
 }
 async function api(body, qs = '') {
@@ -1784,7 +1785,7 @@ function setSection(k) {
   document.body.classList.remove('white'); // 독서 커버플로우에서만 흰 바탕 (renderLists가 다시 켬)
   document.body.classList.remove('searching');
   document.body.classList.toggle('money', k === 'money');
-  document.body.classList.toggle('tabbar', k === 'money'); // 탭 바 안에 검색 항목이 있으면 떠 있는 검색 단추는 숨김
+  document.body.classList.toggle('tabbar', k === 'money' || k === 'friends'); // 탭 바 안에 검색 항목이 있으면 떠 있는 검색 단추는 숨김
   if (k === 'diary' && isFriend()) k = 'home'; // 일기는 주인만
   $('#searchBtn').hidden = k === 'habit' || k === 'diary';
   if ($('#lq').value) $('#lq').value = '';
@@ -1795,6 +1796,7 @@ function setSection(k) {
   $('#monthRow').hidden = !money;
   document.querySelector('nav').hidden = !money;
   $('#lNav').hidden = true; // 목록 화면이면 renderLists가 다시 켬
+  $('#frNav').hidden = !fr; // 친구 탭은 피드 · DM · 검색 · 홈 탭 바
   requestAnimationFrame(() => movePill(document.querySelector('nav')));
   $('#v-lists').hidden = money || habit || home || fr || nt || dy;
   $('#v-habit').hidden = !habit;
@@ -1806,7 +1808,7 @@ function setSection(k) {
     setFab((habit && !isFriend()) || home || fr); // 친구는 습관도 ＋로 직접 만듦
     if (nt) { setFab(true); renderNotice(); window.scrollTo(0, 0); return; }
     if (dy) { setFab(true); dDay = localISO().slice(0, 10); dMon = dDay.slice(0, 7); renderDiary(); refreshDiary(); window.scrollTo(0, 0); return; }
-    if (fr) { renderSocial(); if (stale('me')) loadMe().then(() => sec === 'friends' && renderSocial()); window.scrollTo(0, 0); return; }
+    if (fr) { renderSocial(); requestAnimationFrame(() => movePill($('#frNav'))); loadFrTab(); if (stale('me')) loadMe().then(() => sec === 'friends' && renderSocial()); window.scrollTo(0, 0); return; }
     if (home) { renderDash(); Promise.all([stale('lists') && refreshLists(), stale('habits') && refreshHabits(), !isFriend() && stale('diary') && refreshDiary()]).then(() => sec === 'home' && renderDash()); window.scrollTo(0, 0); return; }
     if (habit) { renderHabits(); if (stale('habits')) refreshHabits(); window.scrollTo(0, 0); return; }
     curList = SECTIONS[k].tabs[0][0]; lFilter = '';
@@ -2219,7 +2221,7 @@ $('#friendList').addEventListener('click', async e => {
 function applyRole() {
   document.body.classList.toggle('friend', isFriend());
   if (isFriend() && sec === 'money') setSection('home');
-  renderFriends();
+  renderFriends(); paintFriendDot();
 }
 // 사이드바 (클로드 앱 방식): 「열린 정도」 --p(0~1) 하나만 바꾸면 메뉴·본문·모서리·배경이 같은 곡선·같은 시간으로 함께 움직임
 // 끄는 동안엔 transition을 끄고(html.pushing) 손가락을 그대로 따라감. 위치·투명도만 움직여서 아이폰에서도 가벼움
@@ -2236,7 +2238,7 @@ function openMenu(dragging) {
   const order = menuOrder(), hid = store.get('menuHidden', []), btn = k => `<button type="button" data-sec="${k}" data-hidden="${hid.includes(k) && k !== sec ? 1 : 0}" ${k === sec ? 'aria-current="page"' : ''}><svg class="i" aria-hidden="true"><use href="#i-s-${k}"/></svg>${SECTIONS[k].title}${k === 'money' ? '' : '<span class="eye" data-eye role="button" aria-label="메뉴에서 숨기기·보이기">👁</span>'}</button>`;
   $('#menuList').innerHTML = MENU_GROUPS.map(([g, ks]) => { const mine = order.filter(k => ks.includes(k));
     return mine.some(k => !hid.includes(k) || k === sec) ? `<p class="menu-group" aria-hidden="true">${g}</p>` + mine.map(btn).join('') : mine.map(btn).join(''); }).join('');
-  paintNoticeDot();
+  paintNoticeDot(); paintFriendDot();
   const nm = me.token === cfg.token && me.name ? me.name : '';
   $('#menuName').textContent = nm || (isFriend() ? '친구' : '이름을 정해 주세요');
   $('#menuRole').textContent = isFriend() ? '친구 접속코드' : cfg.token ? '내 시트 · 눌러서 설정' : '아직 연결 전';
@@ -2343,6 +2345,7 @@ $('#lq').addEventListener('input', renderLists);
 // 사진 서버가 막거나 주소가 틀려 못 불러오면 깨진 아이콘 대신 목록 이모지(편집 창에선 숨김)
 document.addEventListener('error', e => {
   const img = e.target;
+  if (img instanceof HTMLImageElement && img.parentElement?.classList.contains('cv')) { img.parentElement.classList.add('broken'); return; } // 친구 탭 표지 → 생성 표지
   if (!(img instanceof HTMLImageElement) || !img.matches('.thumb, .cover')) return;
   if (img.classList.contains('big')) { img.remove(); return; }
   if (img.classList.contains('cover')) { // 표지를 못 불러오면 제목 카드로
@@ -2755,7 +2758,8 @@ else lockNow();
 // 예전 방식(기기에 비밀번호·접속코드를 그대로 저장) → 출입증으로 바꿈. 안 되면 다음에 앱을 열 때 다시 (틀린 비밀번호면 상태 줄이 알려 줌)
 if (cfg.token && !isSession(cfg.token)) pub({ action: 'session', token: cfg.token }).then(r => { if (isSession(r.token)) setToken(r.token); }).catch(() => {});
 // 앱을 켜면 처음엔 「오늘」 (설정 → 시작 화면에서 가계부·마지막 화면으로 바꿀 수 있음). ?sec= 바로가기는 그대로
-// ── 친구 탭: 친구 신청·수락, 친구 집 놀러 가기 (친구가 공개한 작품이 방마다 선반에) ──
+// ── 친구 탭 (인스타그램처럼 하단바 4칸): 피드 · DM · 검색 · 홈 ──
+// 피드 = 친구들이 공개한 새 기록, DM = 친구와 1:1 메시지, 검색 = 친구 찾기·신청·작품 찾기, 홈 = 친구가 보는 내 집
 const HOUSE_LISTS = ['book', 'escape', 'board', 'movie', 'play', 'buy', 'escapeWant', 'boardWant', 'movieWant', 'playWant'];
 // 검색 결과에서 바로 담는 것처럼 입력 창을 거치지 않는 새 기록도 「새 기록은 친구 집에 공개」 설정을 따름
 const saveNew = (list, item) => {
@@ -2766,85 +2770,268 @@ const saveNew = (list, item) => {
   if (pub) p.then(ok => ok && queue({ action: 'setPub', list, id: item.id, on: true }));
   return p;
 };
-// [목록, 방 이름, 제목 칸, 담을 위시리스트, 아이콘]
-const ROOMS = [['book', '책장', 'title', 'buy', 'book'], ['escape', '방탈출', 'theme', 'escapeWant', 'escape'], ['board', '보드게임', 'name', 'boardWant', 'board'], ['movie', '영화', 'title', 'movieWant', 'movie'], ['play', '공연', 'title', 'playWant', 'play'],
-  ['buy', '읽고 싶은 책', 'title', 'buy', 'book'], ['escapeWant', '가고 싶은 방탈출', 'theme', 'escapeWant', 'escape'], ['boardWant', '해 보고 싶은 보드게임', 'name', 'boardWant', 'board'], ['movieWant', '보고 싶은 영화', 'title', 'movieWant', 'movie'], ['playWant', '보고 싶은 공연', 'title', 'playWant', 'play']];
+// [목록, 방 이름, 제목 칸, 담을 위시리스트, 아이콘, 피드에 쓰는 말]
+const ROOMS = [['book', '읽은 책', 'title', 'buy', 'book', '읽었어요'], ['escape', '방탈출', 'theme', 'escapeWant', 'escape', '다녀왔어요'], ['board', '보드게임', 'name', 'boardWant', 'board', '해 봤어요'], ['movie', '영화', 'title', 'movieWant', 'movie', '봤어요'], ['play', '공연', 'title', 'playWant', 'play', '봤어요'],
+  ['buy', '읽고 싶은 책', 'title', 'buy', 'book', '읽고 싶어요'], ['escapeWant', '가고 싶은 방탈출', 'theme', 'escapeWant', 'escape', '가고 싶어요'], ['boardWant', '해 보고 싶은 보드게임', 'name', 'boardWant', 'board', '해 보고 싶어요'], ['movieWant', '보고 싶은 영화', 'title', 'movieWant', 'movie', '보고 싶어요'], ['playWant', '보고 싶은 공연', 'title', 'playWant', 'play', '보고 싶어요']];
+const room = k => ROOMS.find(r => r[0] === k) || ROOMS[0];
 const iconImg = k => (ICONS.find(x => x[0] === k) || ICONS[0])[2];
 const social = () => me.social || { friends: [], incoming: [], outgoing: [], house: {} };
 const houseArt = (icon, cls = '') => `<span class="h-av ${cls}" aria-hidden="true" style="background-image:url('${iconImg(icon)}')"></span>`; // 다른 탭 목록 썸네일과 같은 둥근 그림
+// 표지: 사진이 있으면 사진, 없거나 못 불러오면 제목 글자 + 제목에서 고른 진한 색 (흰 글자가 잘 읽히는 색만)
+const COVER = ['#b5483f', '#a85d22', '#7d6417', '#3f7d52', '#2f6f8a', '#4652c2', '#6c47a8', '#a2456c', '#55606c', '#2b7a6e'];
+const strHash = s => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+const safeImg = u => /^https:\/\/[^\s'"()\\<>]+$/.test(u || '') ? u : '';
+const cover = (i, k) => { const [, , key, , ic] = room(k), t = i[key] || '', img = safeImg(i.image);
+  return `<span class="cv">${img ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}<span class="gen" style="--c:${COVER[strHash(t) % COVER.length]}"><svg class="i" aria-hidden="true"><use href="#i-s-${ic}"/></svg><b>${esc(t)}</b></span></span>`; };
+const rateWord = v => v ? (RATE.find(r => r[0] === v)?.[1].replace(/^\S+\s/, '') || String(v)) : ''; // 평가는 이모지로 저장돼 있어 글로 보여 줌
+const dayWord = d => { const m = String(d || '').match(/^(\d{4})-(\d\d)(?:-(\d\d))?/); if (!m) return ''; const y = m[1] !== localISO().slice(0, 4) ? `${m[1]}년 ` : ''; return m[3] ? `${y}${+m[2]}월 ${+m[3]}일` : `${y}${+m[2]}월`; };
+const fromNow = at => { const s = Date.now() / 1000 - at, d = new Date(at * 1000);
+  return s < 60 ? '방금' : s < 3600 ? `${Math.floor(s / 60)}분` : s < 86400 ? `${Math.floor(s / 3600)}시간` : s < 172800 ? '어제' : `${d.getMonth() + 1}월 ${d.getDate()}일`; };
+const canUnfriend = n => isFriend() && n !== social().ownerName; // 주인과 초대한 친구 사이는 설정에서
+let frTab = store.get('frTab', 'feed'), feed = store.get('feed', []), dmThreads = store.get('dmThreads', []), feedErr = '', dmErr = '';
 function saveHouse() { if (cfg.token) queue({ action: 'setHouse', icon: store.get('appIcon', 'main'), intro: social().house?.intro || '' }); }
+// 메뉴의 「친구」 옆 점 + 하단바 숫자: 받은 친구 신청 · 안 읽은 메시지 (위쪽 코드에서도 불려서 function + me.social로)
+function paintFriendDot() {
+  const s = me.social || {}, req = (s.incoming || []).length, dm = s.dmUnread || 0;
+  document.querySelector('#menuList [data-sec=friends]')?.classList.toggle('dot', !!(req || dm));
+  const b = (el, n) => { if (el) { el.hidden = !n; el.textContent = n > 99 ? '99+' : n; } };
+  b(document.getElementById('dmBadge'), dm); b(document.getElementById('reqBadge'), req);
+}
+// 방(선반)들: 위에 붙어 있는 방 칩 → 누르면 그 방으로. src는 id가 겹치지 않게 (m = 내 집, h = 친구 집)
+function roomsHTML(items, src) {
+  const rooms = ROOMS.filter(([k]) => items[k]?.length);
+  if (!rooms.length) return '';
+  return `<div class="room-tabs" role="navigation" aria-label="방">${rooms.map(([k, t]) => `<button type="button" class="small" data-room="${src}-room-${k}">${t}</button>`).join('')}</div>`
+    + rooms.map(([k, t]) => `<section class="room" id="${src}-room-${k}" aria-label="${t}"><h3>${t} <span class="count">${items[k].length}</span></h3><div class="shelf">${items[k].map((i, n) =>
+      `<button type="button" class="work" data-src="${src}" data-k="${k}" data-n="${n}">${cover(i, k)}<b>${esc(i[room(k)[2]])}</b><small>${esc(rateWord(i.rating || i.stars))}</small></button>`).join('')}</div></section>`).join('');
+}
+const myItems = () => Object.fromEntries(HOUSE_LISTS.map(k => [k, L(k).filter(i => i.pub && !i.shared)]));
+const profileHTML = ({ icon, name, intro, works, friends, mine }) => `<div class="fr-profile">
+  <div class="profile-top">${houseArt(icon, 'big')}<div class="stats"><div><b>${works}</b><small>공개 기록</small></div>${friends != null ? `<div><b>${friends}</b><small>친구</small></div>` : ''}</div></div>
+  <h2>${esc(name)}</h2>
+  ${mine ? `<button type="button" class="intro${intro ? '' : ' empty'}" id="introEdit" aria-label="한 줄 소개 고치기">${esc(intro || '한 줄 소개를 써 보세요')}<svg class="i" aria-hidden="true"><use href="#i-pen"/></svg></button>
+  <p class="hint">친구가 내 집에 오면 이렇게 보여요. 기록을 고칠 때 「친구 집에 공개」를 켜면 여기에 놓여요.</p>`
+    : `<p class="intro${intro ? '' : ' empty'}">${esc(intro || '아직 소개가 없어요')}</p><div class="profile-acts"><button type="button" data-dm="${esc(name)}"><svg class="i" aria-hidden="true"><use href="#i-chat"/></svg>메시지</button></div>`}
+</div>`;
+const emptyHTML = (title, body, btn) => `<div class="fr-empty"><b>${title}</b><span>${body}</span>${btn ? `<button type="button" class="primary" data-frtab="${btn[0]}">${btn[1]}</button>` : ''}</div>`;
 function renderSocial() {
-  const s = social(), mine = HOUSE_LISTS.reduce((a, k) => a + L(k).filter(i => i.pub && !i.shared).length, 0);
-  $('#myHouse').innerHTML = `${houseArt(store.get('appIcon', 'main'), 'big')}<div><b>${esc(me.name || '나')}네 집</b><small>공개한 작품 ${mine}개 · 기록을 고칠 때 「🏡 친구 집에 공개」를 켜면 여기 놓여요</small>
-    <input id="houseIntro" maxlength="60" placeholder="문패에 쓸 한 줄 소개" value="${esc(s.house?.intro || '')}" aria-label="내 집 한 줄 소개"></div>`;
-  $('#frIn').innerHTML = s.incoming.length ? '<h2>받은 친구 신청</h2>' + s.incoming.map(n => `<li><span>${esc(n)}</span><div class="row"><button type="button" class="small" data-fr="friendRemove" data-n="${esc(n)}">거절</button><button type="button" class="small primary" data-fr="friendAccept" data-n="${esc(n)}">수락</button></div></li>`).join('') : '';
-  $('#frMine').innerHTML = s.friends.length ? `<h2>내 친구 ${s.friends.length}명</h2>` + s.friends.map(f => `<li><span class="fr-who"><i class="fr-av" style="background-image:url('${iconImg(f.icon)}')"></i>${esc(f.name)}</span>${f.name === s.ownerName ? '<small>초대해 준 친구</small>' : !isFriend() ? '<small>내가 초대한 친구 · 삭제는 설정에서</small>' : `<button type="button" class="small" data-fr="friendRemove" data-unfriend="1" data-n="${esc(f.name)}">친구 끊기</button>`}</li>`).join('') : '';
-  $('#frOut').innerHTML = s.outgoing.map(n => `<li><span>${esc(n)} <small>수락 기다리는 중</small></span><button type="button" class="small" data-fr="friendRemove" data-n="${esc(n)}">취소</button></li>`).join('');
-  $('#town').innerHTML = s.friends.length ? s.friends.map(f => `<li data-house="${esc(f.name)}" role="button" tabindex="0">${houseArt(f.icon)}<div><span>${esc(f.name)}네 집</span><small>${esc(f.intro || '놀러 가기')}</small></div><b class="chev" aria-hidden="true">›</b></li>`).join('')
-    : '<li class="empty">아직 친구가 없어요 · 위에 친구 이름(아이디)을 넣어 신청해 보세요</li>';
+  const s = social(), q = ($('#frName').value || '').trim(), ql = q.toLowerCase();
+  paintFriendDot();
+  if (sec === 'friends') $('#appTitle').textContent = { feed: '피드', dm: '메시지', search: '검색', home: me.name || '내 집' }[frTab];
+  ['feed', 'dm', 'search', 'home'].forEach(k => { $('#fr-' + k).hidden = k !== frTab; });
+  $('#frNav').querySelectorAll('[data-frtab]').forEach(b => b.dataset.frtab === frTab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  if (!$('#frNav').hidden) movePill($('#frNav'));
+  if (frTab === 'feed') {
+    $('#feedList').innerHTML = feed.length ? feed.map((p, n) => { const [, , key, , , verb] = room(p.list), i = p.item, r = rateWord(i.rating || i.stars);
+      return `<li class="post"><button type="button" class="post-who" data-house="${esc(p.name)}">${houseArt(p.icon, 'sm')}<span><b>${esc(p.name)}</b><small>${joinDot([verb, dayWord(i.date || (i.year ? `${parseInt(i.year)}-${String(parseInt(i.month) || 1).padStart(2, '0')}` : ''))])}</small></span></button>
+        <button type="button" class="post-media" data-feed="${n}" aria-label="「${esc(i[key])}」 자세히 보기">${cover(i, p.list)}</button>
+        <div class="post-body"><b>${esc(i[key])}</b>${r ? `<p class="ws-rate">${esc(r)}</p>` : ''}${i.review ? `<p>${esc(i.review)}</p>` : ''}</div></li>`; }).join('')
+      : feedErr ? `<li>${emptyHTML('피드를 불러오지 못했어요', esc(feedErr), null)}<div class="fr-empty"><button type="button" data-retry="feed">다시 시도</button></div></li>`
+      : loadedAt.feed ? `<li>${emptyHTML(s.friends.length ? '아직 새 기록이 없어요' : '친구를 맺으면 여기에 소식이 와요', s.friends.length ? '친구가 기록을 공개하면 여기에 보여요' : '친구 아이디로 신청해 보세요', s.friends.length ? null : ['search', '친구 찾기'])}</li>`
+      : '<li class="post skel" aria-hidden="true"></li><li class="post skel" aria-hidden="true"></li>';
+  }
+  if (frTab === 'dm') {
+    const list = dmThreads.length ? dmThreads : s.friends.map(f => ({ name: f.name, icon: f.icon, last: null, unread: 0 }));
+    $('#dmList').innerHTML = list.length ? list.map(t => `<li><button type="button" class="dm-row${t.unread ? ' unread' : ''}" data-dm="${esc(t.name)}">${houseArt(t.icon)}<span><b>${esc(t.name)}</b><small>${t.last ? esc((t.last.mine ? '나: ' : '') + t.last.text) : '메시지를 보내 보세요'}</small></span>${t.last ? `<time>${fromNow(t.last.at)}</time>` : ''}${t.unread ? '<i class="udot" aria-label="안 읽은 메시지"></i>' : ''}</button></li>`).join('')
+      : dmErr ? `<li>${emptyHTML('대화를 불러오지 못했어요', esc(dmErr), null)}</li>` : `<li>${emptyHTML('메시지는 친구와 주고받아요', '친구를 맺으면 여기에서 대화를 시작할 수 있어요', ['search', '친구 찾기'])}</li>`;
+  }
+  if (frTab === 'search') {
+    const friends = s.friends.filter(f => !ql || f.name.toLowerCase().includes(ql));
+    $('#frInCard').hidden = !s.incoming.length; $('#frInN').textContent = s.incoming.length;
+    $('#frIn').innerHTML = s.incoming.map(n => `<li><span class="fr-row">${houseArt('main', 'sm')}<span><b>${esc(n)}</b><small>친구 신청을 보냈어요</small></span></span><div class="row"><button type="button" class="small" data-fr="friendRemove" data-n="${esc(n)}">거절</button><button type="button" class="small primary" data-fr="friendAccept" data-n="${esc(n)}">수락</button></div></li>`).join('');
+    $('#frMineTitle').innerHTML = `내 친구 <span class="count">${s.friends.length}</span>`;
+    $('#frMine').innerHTML = friends.length ? friends.map(f => `<li><button type="button" class="fr-row" data-house="${esc(f.name)}">${houseArt(f.icon)}<span><b>${esc(f.name)}</b><small>${esc(f.intro || (f.name === s.ownerName ? '초대해 준 친구' : '놀러 가기'))}</small></span></button><button type="button" class="icon-btn" data-dm="${esc(f.name)}" aria-label="${esc(f.name)}님에게 메시지"><svg class="i" aria-hidden="true"><use href="#i-chat"/></svg></button></li>`).join('')
+      : `<li class="hint">${q ? '이 이름의 친구는 아직 없어요' : '아직 친구가 없어요. 위에 친구 아이디를 넣어 신청해 보세요'}</li>`;
+    const works = ql ? feed.map((p, n) => [p, n]).filter(([p]) => String(p.item[room(p.list)[2]] || '').toLowerCase().includes(ql)).slice(0, 20) : [];
+    $('#frWorksCard').hidden = !works.length;
+    $('#frWorks').innerHTML = works.map(([p, n]) => `<li><button type="button" class="fr-row" data-feed="${n}"><span class="mini">${cover(p.item, p.list)}</span><span><b>${esc(p.item[room(p.list)[2]])}</b><small>${esc(p.name)}님이 ${room(p.list)[5]}</small></span></button></li>`).join('');
+    const send = q && q !== me.name && !s.friends.some(f => f.name === q) && !s.outgoing.includes(q);
+    $('#frSend').hidden = !send; $('#frSend').textContent = `「${q}」님에게 친구 신청`;
+    $('#frOutCard').hidden = !s.outgoing.length;
+    $('#frOut').innerHTML = s.outgoing.map(n => `<li><span class="fr-row">${houseArt('main', 'sm')}<span><b>${esc(n)}</b><small>수락을 기다리는 중</small></span></span><button type="button" class="small" data-fr="friendRemove" data-n="${esc(n)}">취소</button></li>`).join('');
+  }
+  if (frTab === 'home') {
+    const items = myItems(), works = HOUSE_LISTS.reduce((a, k) => a + items[k].length, 0);
+    $('#myHouse').innerHTML = profileHTML({ icon: store.get('appIcon', 'main'), name: me.name || '나', intro: s.house?.intro || '', works, friends: s.friends.length, mine: true });
+    $('#myRooms').innerHTML = roomsHTML(items, 'm') || `<div class="card house-empty">아직 공개한 기록이 없어요<br>기록을 고칠 때 「친구 집에 공개」를 켜 보세요</div>`;
+  }
+}
+const setFrTab = k => { if (k === frTab) { window.scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' }); return; } frTab = k; store.set('frTab', k); renderSocial(); replay($('#fr-' + k), 'enter'); window.scrollTo(0, 0); loadFrTab(); };
+function loadFrTab(force) {
+  if (frTab === 'feed' || frTab === 'search') { if (force || stale('feed')) loadFeed(); }
+  if (frTab === 'dm' && (force || stale('dm'))) loadDm();
+  if (frTab === 'home' && stale('lists')) refreshLists().then(() => sec === 'friends' && renderSocial());
+}
+async function loadFeed() {
+  try { const r = await api(null, '&what=feed'); if (!r.feed) throw new Error(r.error || '서버를 새 버전으로 배포해 주세요'); feed = r.feed; feedErr = ''; store.set('feed', feed); }
+  catch (e) { feedErr = String(e.message).replace(/^입력값 오류: /, ''); }
+  loadedAt.feed = Date.now(); if (sec === 'friends') renderSocial();
+}
+async function loadDm() {
+  try { const r = await api(null, '&what=dm'); if (!r.threads) throw new Error(r.error || '서버를 새 버전으로 배포해 주세요'); dmThreads = r.threads; dmErr = ''; store.set('dmThreads', dmThreads);
+    me.social = { ...social(), dmUnread: dmThreads.reduce((a, t) => a + (t.unread || 0), 0) }; store.set('me', me); }
+  catch (e) { dmErr = String(e.message).replace(/^입력값 오류: /, ''); }
+  loadedAt.dm = Date.now(); if (sec === 'friends') renderSocial();
 }
 async function socialOp(action, name) {
   try {
     const r = await api({ action, name });
     if (!r.ok) throw new Error(r.error || '안 됐어요');
-    me.social = r.social; store.set('me', me); renderSocial();
+    me.social = { ...r.social, dmUnread: social().dmUnread }; store.set('me', me); renderSocial();
     if (action !== 'friendRemove') loadMe(); // 태그 칩(친구 목록)도 새로
     return r.social;
   } catch (e) { toast(String(e.message).replace(/^입력값 오류: /, '')); }
 }
-$('#frAdd').addEventListener('submit', async e => {
-  e.preventDefault(); const n = $('#frName').value.trim(); if (!n) return;
-  if (n === me.name) return toast('나 자신과는 이미 친구예요 🙂');
+async function sendRequest() {
+  const n = $('#frName').value.trim(); if (!n) return;
+  if (n === me.name) return toast('나 자신과는 이미 친구예요');
   const s = await socialOp('friendRequest', n);
-  if (s) { $('#frName').value = ''; toast(s.friends.some(f => f.name === n) ? `${n}님과 친구가 됐어요 🎉` : `${n}님에게 친구 신청을 보냈어요 · 수락하면 서로 태그하고 집에 놀러 갈 수 있어요`); }
-});
+  if (s) { $('#frName').value = ''; renderSocial(); toast(s.friends.some(f => f.name === n) ? `${n}님과 친구가 됐어요` : `${n}님에게 친구 신청을 보냈어요. 수락하면 서로 집에 놀러 갈 수 있어요`); }
+}
+$('#frAdd').addEventListener('submit', e => { e.preventDefault(); $('#frName').blur(); if (!$('#frSend').hidden) sendRequest(); });
+$('#frSend').addEventListener('click', sendRequest);
+$('#frName').addEventListener('input', renderSocial);
+$('#frNav').addEventListener('click', e => { const k = e.target.closest('[data-frtab]')?.dataset.frtab; if (k) setFrTab(k); });
 $('#v-friends').addEventListener('click', async e => {
+  const t = e.target.closest('[data-frtab]'); if (t) return setFrTab(t.dataset.frtab);
+  if (e.target.closest('[data-retry]')) { feedErr = ''; loadedAt.feed = 0; renderSocial(); return loadFeed(); }
   const b = e.target.closest('[data-fr]');
   if (b) {
-    if (b.dataset.fr === 'friendRemove' && !await ask(b.dataset.unfriend ? `${b.dataset.n}님과 친구를 끊을까요?\n서로 태그한 기록과 집 방문이 더 이상 안 보여요 (기록은 그대로 남아요)` : `${b.dataset.n}님 신청을 ${b.closest('#frIn') ? '거절' : '취소'}할까요?`, { ok: b.dataset.unfriend ? '친구 끊기' : '네', danger: true })) return;
+    if (b.dataset.fr === 'friendRemove' && !await ask(`${b.dataset.n}님 신청을 ${b.closest('#frIn') ? '거절' : '취소'}할까요?`, { ok: '네', danger: true })) return;
     const s = await socialOp(b.dataset.fr, b.dataset.n);
-    if (s && b.dataset.unfriend) { toast(`${b.dataset.n}님과 친구를 끊었어요`); loadMe(); }
-    if (s && b.dataset.fr === 'friendAccept') toast(`${b.dataset.n}님과 친구가 됐어요 🎉`);
+    if (s && b.dataset.fr === 'friendAccept') toast(`${b.dataset.n}님과 친구가 됐어요`);
     return;
   }
-  const h = e.target.closest('[data-house]'); if (h) visitHouse(h.dataset.house);
+  const f = e.target.closest('[data-feed]'); if (f) { const p = feed[f.dataset.feed]; return p && openWork(p.item, p.list, p.name); }
+  const d = e.target.closest('[data-dm]'); if (d) return openChat(d.dataset.dm);
+  const h = e.target.closest('[data-house]'); if (h) return visitHouse(h.dataset.house);
+  if (e.target.closest('#introEdit')) {
+    const v = await ask('한 줄 소개 (60자까지)', { input: social().house?.intro || '', ok: '저장' });
+    if (v == null) return;
+    me.social = { ...social(), house: { ...social().house, intro: v.trim().slice(0, 60) } }; store.set('me', me); saveHouse(); renderSocial(); toast('소개를 바꿨어요');
+  }
 });
-$('#v-friends').addEventListener('change', e => {
-  if (e.target.id !== 'houseIntro') return;
-  me.social = { ...social(), house: { ...social().house, intro: e.target.value.trim() } }; store.set('me', me); saveHouse(); toast('문패를 바꿨어요');
-});
-// 놀러 가기: 문이 열리고 → 방마다 선반에 친구가 공개한 작품
-let visiting = null;
-async function visitHouse(name) {
-  const d = $('#house'), f = social().friends.find(x => x.name === name) || {}; visiting = null;
-  $('#houseTitle').textContent = `${name}네 집`;
-  // 방 칩(누르면 그 방으로): 다른 탭과 같은 회색 칩
-  const hero = h => `<div class="hh">${houseArt(h.icon, 'big')}<div><b>${esc(name)}</b><p>${esc(h.intro || '문패에 아직 소개가 없어요')}</p></div></div><div class="dash-chips l-genre">${h.items ? ROOMS.filter(([k]) => h.items[k]?.length).map(([k, t]) => `<button type="button" class="small" data-room="${k}">${t} <small>${h.items[k].length}</small></button>`).join('') : ''}</div>`;
-  $('#houseHero').innerHTML = hero(f); $('#houseRooms').innerHTML = '<p class="house-empty">문 두드리는 중…</p>';
-  d.classList.remove('open'); d.showModal(); d.scrollTop = 0;
-  requestAnimationFrame(() => d.classList.add('open'));
-  try {
-    const r = await api(null, '&what=house&name=' + encodeURIComponent(name));
-    if (!r.house) throw new Error(r.error || '시트의 Code.gs를 새 버전으로 배포해 주세요');
-    visiting = r.house; $('#houseHero').innerHTML = hero(visiting);
-    const rooms = ROOMS.filter(([k]) => visiting.items[k]?.length);
-    $('#houseRooms').innerHTML = rooms.length ? rooms.map(([k, t, key, , ic]) => `<section class="card room" id="room-${k}"><h2>${t}<small>${visiting.items[k].length}</small></h2><div class="shelf">${visiting.items[k].map((i, n) =>
-      `<button type="button" class="work" data-k="${k}" data-n="${n}">${i.image ? `<img src="${esc(i.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'em',textContent:'${LIST_ICON[k]}'}))">` : `<span class="em">${LIST_ICON[k]}</span>`}<b>${esc(i[key])}</b><small>${esc(i.rating || i.stars || '')}</small></button>`).join('')}</div></section>`).join('')
-      : `<div class="card house-empty">아직 ${esc(name)}님이 공개한 작품이 없어요<br>조금 뒤에 다시 놀러 와요 🙂</div>`;
-  } catch (e) { $('#houseRooms').innerHTML = `<div class="card house-empty">문이 안 열려요 · ${esc(String(e.message).replace(/^입력값 오류: /, ''))}</div>`; }
+// 방 칩 → 그 방으로, 작품 → 바텀시트 (내 집과 친구 집이 같이 씀)
+function roomsClick(e) {
+  const r = e.target.closest('[data-room]'); if (r) return document.getElementById(r.dataset.room)?.scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' });
+  const w = e.target.closest('.work'); if (!w) return;
+  if (w.dataset.src === 'm') return openWork(myItems()[w.dataset.k][w.dataset.n], w.dataset.k, '');
+  if (visiting) openWork(visiting.items[w.dataset.k][w.dataset.n], w.dataset.k, visiting.name);
 }
-$('#houseClose').addEventListener('click', () => $('#house').close());
-$('#houseHero').addEventListener('click', e => { const k = e.target.closest('[data-room]')?.dataset.room; if (k) $('#room-' + k)?.scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' }); });
-$('#houseRooms').addEventListener('click', async e => {
-  const w = e.target.closest('.work'); if (!w || !visiting) return;
-  const [k, t, key, want] = ROOMS.find(r => r[0] === w.dataset.k), i = visiting.items[k][w.dataset.n];
-  const info = [i[key], joinDot([i.author, i.shop, i.director, i.kind, i.date]), [i.rating || i.stars, i.review].filter(Boolean).join(' ')].filter(Boolean).join('\n');
-  if (!await ask(info, { ok: '나도 위시리스트에 담기' })) return;
-  if (L(want).some(x => x[key] === i[key])) return toast('이미 위시리스트에 있어요');
-  const item = { id: crypto.randomUUID(), [key]: i[key], memo: `${visiting.name}님 집에서`, ...(i.author ? { author: i.author } : {}), ...(i.shop ? { shop: i.shop } : {}), ...(i.image ? { image: i.image } : {}) };
+$('#myRooms').addEventListener('click', roomsClick); $('#houseRooms').addEventListener('click', roomsClick);
+// 작품 바텀시트: 표지 · 제목 · 정보 · 평가 · 후기 + 「위시리스트에 담기」 (이미 담았거나 기록했으면 그렇게 표시)
+let wsCur = null;
+function openWork(i, k, from) {
+  if (!i) return;
+  const [, , key, want] = room(k), t = i[key], done = ROOMS.find(r => r[3] === want && r[0] !== want)?.[0] || k;
+  const mine = from ? L(done).find(x => x[key] === t) : null, wished = L(want).some(x => x[key] === t);
+  $('#wsCover').innerHTML = cover(i, k); $('#wsTitle').textContent = t;
+  $('#wsMeta').textContent = joinDot([i.author, i.shop, i.director, i.kind, dayWord(i.date), from && `${from}님의 기록`]);
+  $('#wsRate').textContent = joinDot([rateWord(i.rating || i.stars) && (from ? `${from}님 평가 ` : '내 평가 ') + rateWord(i.rating || i.stars), mine && (mine.rating || mine.stars) && '내 평가 ' + rateWord(mine.rating || mine.stars)]);
+  $('#wsReview').textContent = i.review || '';
+  const btn = $('#wsWant'); btn.hidden = !from;
+  btn.disabled = !!(mine || wished); btn.textContent = mine ? '이미 기록했어요' : wished ? '위시리스트에 있어요' : '위시리스트에 담기';
+  wsCur = { i, k, from }; $('#workSheet').showModal();
+}
+$('#wsClose').addEventListener('click', () => $('#workSheet').close());
+$('#wsWant').addEventListener('click', () => {
+  if (!wsCur) return; const { i, k, from } = wsCur, [, , key, want] = room(k);
+  if (L(want).some(x => x[key] === i[key])) return;
+  const item = { id: crypto.randomUUID(), [key]: i[key], memo: `${from}님 집에서`, ...(i.author ? { author: i.author } : {}), ...(i.shop ? { shop: i.shop } : {}), ...(safeImg(i.image) ? { image: i.image } : {}) };
   (lists[want] = lists[want] || []).push(item); store.set('lists', lists);
+  $('#wsWant').disabled = true; $('#wsWant').textContent = '담았어요';
   saveNew(want, item).then(ok => ok && toast(`「${i[key]}」 위시리스트에 담았어요`));
 });
+// 친구 집: 오른쪽에서 밀려 들어옴. 프로필(인스타처럼) + 방 칩 + 선반
+let visiting = null, houseName = '';
+async function visitHouse(name) {
+  const d = $('#house'), f = social().friends.find(x => x.name === name) || { name }; visiting = null; houseName = name;
+  $('#houseTitle').textContent = name; $('#houseMore').hidden = !canUnfriend(name) || !social().friends.some(x => x.name === name);
+  const hero = (h, works) => profileHTML({ icon: h.icon, name, intro: h.intro, works });
+  $('#houseHero').innerHTML = hero(f, '–'); $('#houseRooms').innerHTML = '<div class="shelf" aria-hidden="true">' + '<span class="skel" style="flex:none;width:96px;height:136px"></span>'.repeat(4) + '</div>';
+  if (!d.open) d.showModal(); d.scrollTop = 0;
+  try {
+    const r = await api(null, '&what=house&name=' + encodeURIComponent(name));
+    if (!r.house) throw new Error(r.error || '서버를 새 버전으로 배포해 주세요');
+    if (houseName !== name) return;
+    visiting = r.house; const works = ROOMS.reduce((a, [k]) => a + (visiting.items[k]?.length || 0), 0);
+    $('#houseHero').innerHTML = hero({ ...f, ...visiting }, works);
+    $('#houseRooms').innerHTML = roomsHTML(visiting.items, 'h') || `<div class="card house-empty">아직 ${esc(name)}님이 공개한 기록이 없어요<br>메시지로 추천을 부탁해 보세요</div>`;
+  } catch (e) { $('#houseRooms').innerHTML = `<div class="card house-empty">집을 불러오지 못했어요<br><small>${esc(String(e.message).replace(/^입력값 오류: /, ''))}</small><button type="button" data-house-retry>다시 시도</button></div>`; }
+}
+$('#houseClose').addEventListener('click', () => $('#house').close());
+$('#houseHero').addEventListener('click', e => { const d = e.target.closest('[data-dm]'); if (d) openChat(d.dataset.dm); });
+$('#houseRooms').addEventListener('click', e => { if (e.target.closest('[data-house-retry]')) visitHouse(houseName); });
+$('#houseDm').addEventListener('click', () => openChat(houseName));
+$('#houseMore').addEventListener('click', async () => {
+  const n = houseName, v = await pick(n, [['unfriend', '친구 끊기']]);
+  if (v !== 'unfriend' || !await ask(`${n}님과 친구를 끊을까요?\n서로 태그한 기록과 집 방문이 더 이상 안 보여요. 기록은 그대로 남아요.`, { ok: '친구 끊기', danger: true })) return;
+  if (await socialOp('friendRemove', n)) { $('#house').close(); toast(`${n}님과 친구를 끊었어요`); loadMe(); }
+});
+// ── DM: 친구와 1:1 대화. 보면서 4초마다 새 메시지를 가져옴 (화면을 내리면 멈춤) ──
+let chatWith = '', chatMsgs = [], chatTimer = 0, chatBusy = false;
+const chatDay = at => { const d = new Date(at * 1000); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
+function paintChat() {
+  const log = $('#chatLog'), atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  let prev = '', html = chatMsgs.length ? '' : `<li class="note">${esc(chatWith)}님과의 대화를 시작해 보세요</li>`;
+  chatMsgs.forEach(m => {
+    const day = chatDay(m.at); if (day !== prev) { prev = day; const d = new Date(m.at * 1000); html += `<li class="day">${d.getFullYear() !== new Date().getFullYear() ? d.getFullYear() + '년 ' : ''}${d.getMonth() + 1}월 ${d.getDate()}일 ${WEEK[d.getDay()]}요일</li>`; }
+    html += `<li class="${m.mine ? 'mine' : ''}${m.pending ? ' pending' : ''}${m.failed ? ' failed' : ''}">${esc(m.text)}</li>`;
+    if (m.failed) html += `<li class="failed-note"><button type="button" class="small" data-resend="${m.id}">못 보냈어요 · 다시 보내기</button></li>`;
+  });
+  const last = chatMsgs.filter(m => m.mine && !m.pending && !m.failed).at(-1);
+  if (last && last === chatMsgs.at(-1) && last.seen) html += '<li class="seen">읽음</li>';
+  log.innerHTML = html;
+  if (atEnd || log.dataset.first !== '0') { log.scrollTop = log.scrollHeight; log.dataset.first = '0'; }
+}
+function mergeChat(msgs) { msgs.forEach(m => { const i = chatMsgs.findIndex(x => x.id === m.id); if (i >= 0) chatMsgs[i] = m; else chatMsgs.push(m); }); chatMsgs.sort((a, b) => (a.pending || a.failed ? 1 : 0) - (b.pending || b.failed ? 1 : 0) || a.id - b.id); }
+async function pullChat(full) {
+  if (!chatWith || chatBusy) return; chatBusy = true; const who = chatWith;
+  try {
+    // 새 메시지만 받되, 아직 「읽음」이 아닌 내 마지막 메시지부터 다시 받아 읽었는지도 알아냄
+    const sent = chatMsgs.filter(m => typeof m.id === 'number'), unseen = sent.filter(m => m.mine && !m.seen).at(-1);
+    const top = sent.reduce((a, m) => Math.max(a, m.id), 0), after = full ? 0 : unseen ? Math.min(top, unseen.id - 1) : top;
+    const r = await api(null, `&what=dm&name=${encodeURIComponent(who)}${after ? '&after=' + after : ''}`);
+    if (who !== chatWith) return;
+    if (!r.messages) throw new Error(r.error || '서버를 새 버전으로 배포해 주세요');
+    const before = JSON.stringify(chatMsgs);
+    if (full) chatMsgs = chatMsgs.filter(m => m.pending || m.failed);
+    mergeChat(r.messages); if (full || JSON.stringify(chatMsgs) !== before) paintChat();
+    const t = dmThreads.find(x => x.name === who); if (t?.unread) { me.social = { ...social(), dmUnread: Math.max(0, (social().dmUnread || 0) - t.unread) }; t.unread = 0; store.set('me', me); paintFriendDot(); }
+  } catch (e) { if (full) { $('#chatLog').innerHTML = `<li class="note">대화를 불러오지 못했어요 · ${esc(String(e.message).replace(/^입력값 오류: /, ''))}</li>`; } }
+  finally { chatBusy = false; }
+}
+function openChat(name) {
+  const d = $('#chat'), f = social().friends.find(x => x.name === name) || dmThreads.find(x => x.name === name) || {};
+  chatWith = name; chatMsgs = []; $('#chatTitle').textContent = name; $('#chatAv').style.backgroundImage = `url('${iconImg(f.icon)}')`;
+  $('#chatLog').dataset.first = '1'; $('#chatLog').innerHTML = '<li class="note">불러오는 중…</li>'; $('#chatText').value = ''; chatInput();
+  if (!d.open) d.showModal();
+  pullChat(true); clearInterval(chatTimer);
+  chatTimer = setInterval(() => { if (document.visibilityState === 'visible' && d.open) pullChat(); }, 4000);
+}
+$('#chat').addEventListener('close', () => { clearInterval(chatTimer); chatWith = ''; if (sec === 'friends') loadDm(); });
+$('#chatClose').addEventListener('click', () => $('#chat').close());
+$('#chatWho').addEventListener('click', () => { const n = chatWith; $('#chat').close(); visitHouse(n); });
+function chatInput() { const t = $('#chatText'); t.style.height = 'auto'; t.style.height = Math.min(120, t.scrollHeight) + 'px'; $('#chatSend').disabled = !t.value.trim(); }
+$('#chatText').addEventListener('input', chatInput);
+$('#chatText').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer:fine)').matches) { e.preventDefault(); $('#chatForm').requestSubmit(); } });
+async function sendDm(m) {
+  const who = chatWith; m.pending = true; m.failed = false; paintChat();
+  try {
+    const r = await api({ action: 'dmSend', name: who, text: m.text });
+    if (!r.ok || !r.message) throw new Error(r.error || '안 됐어요');
+    if (who !== chatWith) return;
+    chatMsgs = chatMsgs.filter(x => x !== m); mergeChat([r.message]);
+  } catch (e) { m.pending = false; m.failed = true; toast(String(e.message).replace(/^입력값 오류: /, '')); }
+  if (who === chatWith) paintChat();
+}
+$('#chatForm').addEventListener('submit', e => {
+  e.preventDefault(); const text = $('#chatText').value.trim(); if (!text || !chatWith) return;
+  if (text.length > 1000) return toast('메시지는 1000자까지 보낼 수 있어요');
+  const m = { id: 'tmp' + Date.now(), mine: true, text, at: Math.floor(Date.now() / 1000) };
+  chatMsgs.push(m); $('#chatText').value = ''; chatInput(); $('#chatLog').dataset.first = '1'; sendDm(m);
+});
+$('#chatLog').addEventListener('click', e => { const id = e.target.closest('[data-resend]')?.dataset.resend, m = chatMsgs.find(x => String(x.id) === id); if (m) sendDm(m); });
 
 // ── 공지사항 (notices.js): 공지 · 홈 화면 추가 방법 · Q&A · 개선 중 · 제보하기 ──
 const verNum = v => +(String(v).match(/v(\d+)/)?.[1] || 0);

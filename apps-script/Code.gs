@@ -1035,7 +1035,7 @@ function installProjectionTriggers_() {
   if(!names.includes('editedFriendProjection_')) ScriptApp.newTrigger('editedFriendProjection_').forSpreadsheet(ss_()).onEdit().create();
   if(!names.includes('repairFriendProjection_')) ScriptApp.newTrigger('repairFriendProjection_').timeBased().everyHours(1).create();
 }
-const friendActions_=['invite','uninvite','setName','setPassword','setEmail','setHouse','setPub','report','friendRequest','friendAccept','friendRemove','listSave','listDelete','bulk','habitAdd','habitCheck','habitDelete'];
+const friendActions_=['invite','uninvite','setName','setPassword','setEmail','setHouse','setPub','report','friendRequest','friendAccept','friendRemove','listSave','listDelete','bulk','habitAdd','habitCheck','habitDelete','dmSend'];
 function bridgeWrite_(b, owner) {
   if(b.what || !friendActions_.includes(b.action)) return {ok:false,error:'입력값 오류: 허용되지 않은 동작'};
   if(!owner) return workerCall_(b,false);
@@ -1074,9 +1074,9 @@ function doGet(e) {
       const identity=workerCall_({what:'me',token:e.parameter.token},false);
       if(!identity.ok) return out_(identity);
       me={role:'friend',name:identity.name};
-    } else if(!owner || ['me','house'].includes(what)) {
-      if(!['me','house','lists','habits'].includes(what)) return out_({ok:false,error:'친구 코드로는 볼 수 없어요'});
-      const r=workerCall_({what,token:e.parameter.token,name:e.parameter.name},owner);
+    } else if(!owner || ['me','house','feed','dm'].includes(what)) {
+      if(!['me','house','lists','habits','feed','dm'].includes(what)) return out_({ok:false,error:'친구 코드로는 볼 수 없어요'});
+      const r=workerCall_({what,token:e.parameter.token,name:e.parameter.name,after:e.parameter.after},owner);
       if(r.ok && what==='me') r.workerUrl=FRIEND_WORKER_; // 주인도 책·영화 검색은 친구 서버로 바로
       if(r.ok && rotated) r.token=rotated;
       if(r.ok && owner && what==='me') r.ledger=ledgerMode_();
