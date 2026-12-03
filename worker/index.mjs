@@ -1048,11 +1048,15 @@ function validId(v) {
   return typeof v === "string" && v.length > 0 && !v.startsWith("s:");
 }
 
+// 앱이 열리는 주소들 (GitHub Pages → Vercel 이전 중엔 둘 다)
+const APP_ORIGINS = ["https://bab-works.github.io", "https://app.habit-tracker.party", "https://bab-zip.vercel.app"];
 export default {
   async fetch(request, env) {
+    const origin = request.headers.get("Origin");
     const headers = {
       "Cache-Control": "no-store",
-      "Access-Control-Allow-Origin": "https://bab-works.github.io",
+      "Access-Control-Allow-Origin": APP_ORIGINS.includes(origin) ? origin : APP_ORIGINS[0],
+      Vary: "Origin",
       "Access-Control-Allow-Headers": "Content-Type, Authorization",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     };

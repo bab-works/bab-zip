@@ -218,6 +218,11 @@ AI 코딩 도우미(Codex, Claude 등)가 이 저장소를 고칠 때 먼저 읽
   - 「친구네 동네」는 카드 안 목록 줄로 바꿨다.
   - 집 화면 제목은 앱 헤더와 같은 `h1`이다. 방 칩은 회색 칩 한 줄(옆으로 넘김, 누르면 그 방으로)이다. 방 제목은 다른 카드처럼 글자만 쓴다.
 
+- **Vercel 이전 (2026-12, 진행 중).** 앱을 바꾸지 않고 정적 파일 그대로 Vercel에 올린다(Next.js로 다시 짜지 않음).
+  - `vercel.json`: 빌드 없음, 출력 폴더 = 저장소 맨 위. `sw.js`는 캐시 안 함, 그림·글꼴·OCR은 7일 캐시. `.vercelignore`로 서버 코드·테스트는 안 올림.
+  - Worker CORS는 `APP_ORIGINS`(GitHub Pages·app.habit-tracker.party·bab-zip.vercel.app)만 허용한다. 새 주소를 쓰려면 여기에 더한다.
+  - **아직 안 한 것(주소 전환 때):** 옛 주소에서 새 주소로 넘어가는 안내, 메일 링크 `APP_URL`, 위젯 `APP`, `og:image`, Code.gs `appLink`, 설치 안내 그림의 주소. 전환 시점은 사용자와 정한다.
+
 ## 8. 그 밖에 남은 일 (notices.js의 ROADMAP과 같음)
 
 - 연극·뮤지컬 자동 검색(공개 정보원 찾는 중), 머더미스터리 기록 방법
