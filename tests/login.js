@@ -1,4 +1,5 @@
 // 로그인 화면: 틀리면 안 넘어감 → 맞으면 「○○님 반가워요」 → 앱 / 초대 링크(#i=)는 바로 로그인 / 로그아웃하면 다시 로그인 화면
+require('./sheet-read'); // 시트 읽기 POST → 가짜 시트가 알아보는 GET
 const { chromium, devices } = require('playwright'), fs = require('fs'), http = require('http'), path = require('path'), assert = require('assert');
 http.createServer((q, r) => { const f = path.join(__dirname, '..', q.url.split('?')[0] === '/' ? 'index.html' : q.url.split('?')[0]); fs.readFile(f, (e, b) => { r.writeHead(e ? 404 : 200, { 'Content-Type': f.endsWith('.js') ? 'text/javascript' : f.endsWith('.png') ? 'image/png' : 'text/html' }); r.end(b); }); }).listen(8790, async () => {
   const b = await chromium.launch();
@@ -52,7 +53,7 @@ http.createServer((q, r) => { const f = path.join(__dirname, '..', q.url.split('
   await f.p.click('#dashHabit [data-hab]'); await f.p.waitForTimeout(400);
   assert.equal(f.posts.at(-1).action, 'habitCheck', 'check habit right from the dashboard');
   // 5) 비밀번호 바꾸기: 8자 이상, 두 번 같아야, 지금 비밀번호도 같이
-  await f.p.click('#openSettings'); await f.p.click('#prefPw'); await f.p.waitForSelector('#pwSheet[open]');
+  await f.p.click('#menuBtn'); await f.p.click('#menuSettings'); await f.p.click('#prefPw'); await f.p.waitForSelector('#pwSheet[open]');
   assert.match(await f.p.textContent('.pw-warn'), /8자 이상/);
   await f.p.fill('#pwForm [name=cur]', '1234'); await f.p.fill('#pwForm [name=pw1]', 'cat1'); await f.p.fill('#pwForm [name=pw2]', 'cat1'); await f.p.click('#pwForm button.primary');
   assert.match(await f.p.textContent('#pwErr'), /8자/);

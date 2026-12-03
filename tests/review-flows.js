@@ -1,4 +1,5 @@
 // 모달 전환, 공개 기본값, 계정 교체와 오프라인 재전송을 가짜 시트로 확인.
+require('./sheet-read'); // 시트 읽기 POST → 가짜 시트가 알아보는 GET
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const http = require('node:http');

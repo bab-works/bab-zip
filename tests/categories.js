@@ -1,4 +1,5 @@
 // 분류: 영화(영화/시리즈 + 장르, TMDB 검색 결과에서 같이 채움) · 방탈출 장르 · 보드게임 전략/파티/머더미스터리
+require('./sheet-read'); // 시트 읽기 POST → 가짜 시트가 알아보는 GET
 // 목록 위 분류 칩으로 골라 보기 (있는 분류만, 다시 누르면 전체). 기록은 전부 가짜
 const { chromium, devices } = require('playwright'), fs = require('fs'), http = require('http'), path = require('path'), assert = require('assert');
 http.createServer((q, r) => { const f = path.join(__dirname, '..', q.url.split('?')[0] === '/' ? 'index.html' : q.url.split('?')[0]); fs.readFile(f, (e, b) => { r.writeHead(e ? 404 : 200, { 'Content-Type': f.endsWith('.js') ? 'text/javascript' : f.endsWith('.png') ? 'image/png' : 'text/html' }); r.end(b); }); }).listen(8796, async () => {

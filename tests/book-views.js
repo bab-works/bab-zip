@@ -1,4 +1,5 @@
 // 독서 보기 3가지: 커버플로우(기본) · 카드 3열 · 목록, 가운데 책 평가 저장
+require('./sheet-read'); // 시트 읽기 POST → 가짜 시트가 알아보는 GET
 const { chromium, devices } = require('playwright'), fs = require('fs'), http = require('http'), path = require('path'), assert = require('assert');
 const ROOT = path.join(__dirname, '..'), S = process.argv[2] || require('os').tmpdir(), COVERS = process.env.COVERS === '1'; // COVERS=1 이면 실제 표지 주소로 스크린샷
 const IMG = ['https://image.aladin.co.kr/product/26249/89/cover500/k862738481_1.jpg', 'https://image.aladin.co.kr/product/36943/15/cover500/k382030510_1.jpg',

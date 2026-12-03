@@ -1,4 +1,5 @@
 // 즉시 열기: 한 번 열었던 앱은 저장된 화면 파일로 바로 뜸 (인터넷이 끊겨도) / 화면 보안 규칙(CSP): 허용 안 한 곳과는 통신 못 함
+require('./sheet-read'); // 시트 읽기 POST → 가짜 시트가 알아보는 GET
 const { chromium, devices } = require('playwright'), fs = require('fs'), http = require('http'), path = require('path'), assert = require('assert');
 let served = 0;
 http.createServer((q, r) => { served++; const f = path.join(__dirname, '..', q.url.split('?')[0] === '/' ? 'index.html' : q.url.split('?')[0]); fs.readFile(f, (e, b) => { r.writeHead(e ? 404 : 200, { 'Content-Type': f.endsWith('.js') ? 'text/javascript' : f.endsWith('.png') ? 'image/png' : f.endsWith('.webmanifest') ? 'application/manifest+json' : f.endsWith('.woff2') ? 'font/woff2' : 'text/html' }); r.end(b); }); }).listen(8803, async () => {

@@ -1,4 +1,5 @@
 const { chromium } = require('playwright');
+require('./sheet-read'); // 시트 읽기 POST → 가짜 시트가 알아보는 GET
 const fs = require('fs'), http = require('http'), path = require('path'), assert = require('assert'), os = require('os'), crypto = require('crypto');
 const ROOT = path.join(__dirname, '..'), SHOTS = process.argv[2] || os.tmpdir(); // 스크린샷 저장 폴더 (기본: 임시 폴더)
 const pad = n => String(n).padStart(2, '0');
@@ -354,9 +355,9 @@ http.createServer((q, r) => { const f = path.join(ROOT, (q.url.split('?')[0] ===
   await p.mouse.click(195, 10); await p.waitForSelector('#entry', { state: 'hidden' });
   await p.click('#budgets [data-cat] >> nth=0'); await p.waitForSelector('#catSheet', { state: 'visible' });
   await p.mouse.click(195, 10); await p.waitForSelector('#catSheet', { state: 'hidden' });
-  await p.click('#openSettings'); await p.waitForSelector('#prefs[open]'); await p.mouse.click(195, 10); await p.waitForSelector('#prefs', { state: 'hidden' });
+  await p.click('#menuBtn'); await p.click('#menuSettings'); await p.waitForSelector('#prefs[open]'); await p.mouse.click(195, 10); await p.waitForSelector('#prefs', { state: 'hidden' });
   // 설정 목록 → 비밀번호(접속코드) 변경 창
-  await p.click('#openSettings'); await p.click('#prefAdv'); await p.waitForSelector('#settings[open]'); assert.match(await p.inputValue('[name=token]'), /^so\./, 'old password was swapped for a session');
+  await p.click('#menuBtn'); await p.click('#menuSettings'); await p.click('#prefAdv'); await p.waitForSelector('#settings[open]'); assert.match(await p.inputValue('[name=token]'), /^so\./, 'old password was swapped for a session');
   await p.click('#settings button[value=cancel]'); await p.waitForSelector('#settings', { state: 'hidden' });
   await status(/저장됨|동기화됨|삭제됨/); // 설정을 바깥 클릭으로 닫아도 연결 유지
   console.log('font:', await p.evaluate(async () => { await document.fonts.ready; return [...document.fonts].filter(f => f.status === 'loaded').map(f => f.family)[0] || 'not loaded'; }));
@@ -504,7 +505,9 @@ http.createServer((q, r) => { const f = path.join(ROOT, (q.url.split('?')[0] ===
   await p.click('#calGrab'); await p.waitForTimeout(300);
   // 바뀐 것만 받기: 최근 두 달만 받고, 예전 줄이 바뀌면 전체를 다시 받음
   { const since = ago(1) + '-01', reqs = [];
-    p.on('request', q => { if (q.url().startsWith('https://script.google.com') && q.method() === 'GET') reqs.push(q.url()); });
+    p.on('request', q => { if (!q.url().startsWith('https://script.google.com')) return; // 읽기는 POST 본문({read:1, since, full…})으로 나감
+      let o = null; try { o = q.method() === 'POST' && JSON.parse(q.postData()); } catch (e) {}
+      if (o && o.read) reqs.push('?' + new URLSearchParams(Object.entries(o).filter(([k]) => k !== 'token'))); else if (q.method() === 'GET') reqs.push(q.url()); });
     const oldDay = new Date(now.getFullYear(), now.getMonth() - 5, 3);
     T.d.push([oldDay, '', '지출', '식비', '', '옛날 거래', '', '', 1234, '', '', '', '', '', '', 'old-1']);
     // 이전 「동기화됨」 문구가 남아 있으면 기다림이 바로 끝나므로 지우고 새로고침
@@ -518,6 +521,8 @@ http.createServer((q, r) => { const f = path.join(ROOT, (q.url.split('?')[0] ===
     const part = JSON.parse(gs.doGet({ parameter: { token: TOKEN, since } }));
     assert.ok(!part.full && part.items.length > 0 && part.items.every(i => i.date >= since), 'partial has recent only');
     assert.ok(part.items.length < JSON.parse(gs.doGet({ parameter: { token: TOKEN } })).items.length, 'partial is smaller');
+    // 읽기 POST(출입증을 본문에): GET과 같은 답, 저장(op)은 읽기로 몰래 못 들어감
+    assert.deepEqual(JSON.parse(gs.doPost({ postData: { contents: JSON.stringify({ read: 1, token: TOKEN, since }) } })).items, part.items, 'read by POST = read by GET');
     assert.equal(await p.evaluate(() => data.items.length), T.d.slice(1).filter(r => r[0] !== '' && r[0] != null).length, 'app has every row');
     T.d[T.d.length - 1][8] = 9999; reqs.length = 0;
     await reload();

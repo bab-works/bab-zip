@@ -1,4 +1,5 @@
 const { chromium, devices } = require('playwright'), fs = require('fs'), http = require('http'), path = require('path'), assert = require('assert');
+require('./sheet-read'); // 시트 읽기 POST → 가짜 시트가 알아보는 GET
 const ROOT = require('path').join(__dirname, '..'), S = process.argv[2] || require('os').tmpdir(), body = JSON.stringify({ ok: true, items: [], meta: { cats: [], budgets: {}, payments: [], rules: [], recurring: [] } }); // 시트 응답은 빈 가짜 데이터, S = 스크린샷 폴더
 http.createServer((q, r) => { const f = path.join(ROOT, q.url.split('?')[0] === '/' ? 'index.html' : q.url.split('?')[0]); fs.readFile(f, (e, b) => { r.writeHead(e ? 404 : 200, { 'Content-Type': f.endsWith('.woff2') ? 'font/woff2' : f.endsWith('.js') ? 'text/javascript' : 'text/html' }); r.end(b); }); }).listen(8783, async () => {
   const b = await chromium.launch(), ctx = await b.newContext({ ...devices['iPhone 15 Pro'], reducedMotion: 'reduce' });
@@ -34,6 +35,8 @@ http.createServer((q, r) => { const f = path.join(ROOT, q.url.split('?')[0] === 
   assert.equal(await p.locator('#hGrid button.today .hdots i.on').count(), 1, 'only the achieved one is colored (drank today)');
   assert.equal(await p.locator(`#hGrid [data-d="${iso(3)}"] .hdots i`).count(), 1, '운동 had no record before its first check → not counted that day');
   assert.equal(await p.getAttribute('#hGrid button.today .hdots i:first-child', 'style'), '--c:#F18BEC');
+  // 화면 읽기: 칸마다 그 날짜의 달로 읽힘 (최근 7일이 지난달에 걸쳐도 이번 달로 읽히지 않게)
+  assert.ok(await p.$$eval('#hGrid button[data-d]', bs => bs.length && bs.every(b => b.getAttribute('aria-label').startsWith(+b.dataset.d.slice(5, 7) + '월 ' + +b.dataset.d.slice(8) + '일'))), 'aria-label month follows each cell');
   await p.click('#hGrab'); await p.waitForTimeout(400);
   const h1 = await p.evaluate(() => document.querySelector('#hClip').offsetHeight); assert(h1 > 200, 'expanded month: ' + h1);
   await p.screenshot({ path: S + '/habit-month.png' });
