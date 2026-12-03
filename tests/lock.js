@@ -1,4 +1,5 @@
 // Face ID 잠금: 크로미움 가상 인증기(패스키)로 켜기 → 다시 열면 잠김 → 풀기 / 비밀번호로도 풀림
+require('./sheet-read'); // 시트 읽기 POST → 가짜 시트가 알아보는 GET
 const { chromium } = require('playwright'), fs = require('fs'), http = require('http'), path = require('path'), assert = require('assert');
 http.createServer((q, r) => { const f = path.join(__dirname, '..', q.url.split('?')[0] === '/' ? 'index.html' : q.url.split('?')[0]); fs.readFile(f, (e, b) => { r.writeHead(e ? 404 : 200, { 'Content-Type': f.endsWith('.js') ? 'text/javascript' : 'text/html' }); r.end(b); }); }).listen(8784, async () => {
   const b = await chromium.launch(), ctx = await b.newContext(), p = await ctx.newPage();
@@ -14,7 +15,7 @@ http.createServer((q, r) => { const f = path.join(__dirname, '..', q.url.split('
   });
   await p.goto('http://localhost:8784/'); await p.waitForTimeout(500);
   assert.equal(await p.locator('#lock[open]').count(), 0, 'no lock until enabled');
-  await p.click('#openSettings'); await p.click('#prefs .switch:has(#lockOn)'); await p.waitForTimeout(800);
+  await p.click('#menuBtn'); await p.click('#menuSettings'); await p.click('#prefs .switch:has(#lockOn)'); await p.waitForTimeout(800);
   assert.ok(await p.evaluate(() => JSON.parse(localStorage.getItem('lockId') || '""')), 'credential saved');
   await p.reload(); await p.waitForTimeout(500);
   await p.waitForTimeout(1000); assert.equal(await p.locator('#lock[open]').count(), 0, 'Face ID asked right away on launch');

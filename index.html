@@ -69,8 +69,6 @@
   /* 탭 전환·월 넘김·처음 그리기 */
   /* iOS 27 느낌: 스프링(살짝 튀었다 멈춤) — Safari 17.2+ linear() */
   :root { --spring:linear(0, .009, .035 2.1%, .141 4.4%, .281 6.7%, .723 12.9%, .938 16.7%, 1.017 19.4%, 1.077 22%, 1.104 24.6%, 1.112 27.4%, 1.09 32.3%, 1.04 38.6%, 1.012 44.7%, .995 51.8%, .993 61.6%, 1); }
-  .enter { animation:pageIn .5s var(--spring); }
-  @keyframes pageIn { from { opacity:0; transform:translateY(14px) scale(.985); filter:blur(4px); } }
   main.slide { animation:slideIn .34s var(--ease-out); }
   @keyframes slideIn { from { opacity:0; transform:translateX(var(--dx, 24px)); } }
   nav button[aria-current="page"] svg { animation:pop .38s var(--ease-out); }
@@ -558,7 +556,7 @@
   .road { display:flex; gap:12px; padding:12px 0; border-top:1px solid var(--line); } .road:first-of-type { border-top:0; } .road > span { font-size:1.4rem; } .road b { display:block; margin-bottom:3px; } .road p { margin:0; font-size:.86rem; line-height:1.55; color:var(--muted); word-break:keep-all; }
   .report textarea { width:100%; margin:8px 0 10px; } .report h2 { margin:0 0 4px; }
   #menuList [data-sec].dot::after { content:''; width:8px; height:8px; border-radius:50%; background:var(--out); margin-left:6px; display:inline-block; vertical-align:middle; }
-  .upd-hero { font-size:2.4rem; text-align:center; animation:pop .6s var(--spring); } @keyframes pop { from { transform:scale(.3); opacity:0; } }
+  .upd-hero { font-size:2.4rem; text-align:center; animation:heroPop .6s var(--spring); } @keyframes heroPop { from { transform:scale(.3); opacity:0; } } /* 탭 아이콘의 pop(살짝 커졌다 돌아옴)과 이름이 겹치지 않게 */
   .upd-list { display:grid; gap:10px; max-height:46vh; overflow:auto; } .upd-list .notice { background:var(--fill); border-radius:14px; padding:12px 14px; }
   /* 친구 탭: 집 · 동네 · 놀러 가기 */
   .fr-list { list-style:none; margin:8px 0 0; padding:0; } .fr-list h2 { font-size:.9rem; margin:6px 0; }
@@ -696,7 +694,8 @@
   .chat-log li.seen { align-self:flex-end; background:none; box-shadow:none; color:var(--muted); font-size:.7rem; padding:0 4px; }
   .chat-log li.failed-note { align-self:flex-end; background:none; box-shadow:none; padding:0; } .chat-log li.failed-note button { min-height:32px; font-size:.78rem; }
   .chat-form { display:flex; align-items:flex-end; gap:8px; padding:8px 12px calc(env(safe-area-inset-bottom) + 8px); border-top:1px solid var(--line); background:var(--bg); }
-  .chat-form textarea { flex:1; min-width:0; resize:none; background:var(--glass); border:1px solid var(--line); max-height:120px; border-radius:22px; padding:11px 16px; font:inherit; font-size:1rem; line-height:1.35; }
+  .chat-form textarea { flex:1; min-width:0; resize:none; background:var(--glass); border:1px solid var(--line); box-sizing:border-box; min-height:46px; max-height:120px; border-radius:23px; padding:11px 16px; font:inherit; font-size:1rem; line-height:1.4; overflow-y:auto; }
+  .chat-form textarea::placeholder { line-height:1.4; } /* 글자 아래가 잘리지 않게 (줄 높이 22.4 + 위아래 여백 22 + 테두리 2 = 46px) */
   .chat-form .icon-btn { width:44px; height:44px; border-radius:50%; background:var(--accent); color:#fff; flex:none; }
   .chat-form .icon-btn:disabled { background:var(--fill); color:var(--muted); }
   /* 작품 바텀시트 */
@@ -807,6 +806,13 @@
   dialog[open] { margin-bottom:var(--kb, 0px); max-height:calc(92vh - var(--kb, 0px)); }
   dialog.sheet[open] { max-height:calc(88vh - var(--kb, 0px)); }
   dialog.push[open] { margin:0; max-height:none; height:calc(100dvh - var(--kb, 0px)); } /* 전체 화면 · 대화는 키보드 위까지 */
+  /* 넓은 화면(데스크톱·태블릿)에선 본문(560px)과 같은 폭으로 가운데 */
+  @media (min-width:600px) { dialog.push[open] { width:560px; margin:0 auto; box-shadow:0 0 0 1px var(--line), 0 10px 40px rgba(0,0,0,.12); } }
+  dialog.push.settled { animation:none; } /* 들어온 뒤엔 손가락으로 끌어도 들어오는 움직임이 다시 안 돌게 */
+  dialog.push.settled.closing { animation:pushOut .24s var(--ease-drawer) forwards; } /* 끌던 자리에서 그대로 나감 */
+  dialog.push.snap { transition:transform .24s var(--ease-drawer); }
+  .fr-pane.slide { animation:slideIn .28s var(--ease-out); }
+  #frGo { color:var(--fg); } #frGo[aria-current] { color:var(--accent); }
   .widget-steps { margin:0 0 10px; padding-left:20px; } .widget-pick { display:grid; gap:8px; } .widget-pick button { min-height:44px; }
   .login-forgot { align-self:center; color:var(--muted); } .sheet .ok-msg { color:var(--accent); }
   .login-more { display:flex; justify-content:center; gap:10px; } .login-more a { padding:6px 12px; color:var(--muted); text-decoration:none; font-size:0.765rem; }
@@ -855,7 +861,6 @@
   #fab svg.i { transition:transform .45s var(--spring); } #fab[aria-expanded="true"] svg.i { transform:rotate(135deg); }
   body.adding::after { content:''; position:fixed; inset:0; z-index:6; background:rgba(0,0,0,.12); -webkit-backdrop-filter:blur(3px); backdrop-filter:blur(3px); animation:fadeIn .25s; }
   body.adding #fab { z-index:7; }
-  @keyframes fadeIn { from { opacity:0; } }
   /* 친구 */
   .friends { margin:4px 0 10px; } .friends summary { font-weight:700; padding:8px 0; cursor:pointer; }
   .frow2 { display:flex; gap:6px; margin:6px 0; } .frow2 input { flex:1; min-width:0; }
@@ -980,7 +985,7 @@
   .dash-actions button, #dailyPick { min-height:44px; }
   #dailyPick { width:auto; }
   .hint, .tx small, .daily-x, .cal button small, nav button, #status { font-size:max(13px,.765rem); }
-  .enter { animation:pageIn .19s ease-out; }
+  .enter { animation:pageIn .19s ease-out; } /* 화면 전환: 짧고 가볍게 (pageIn은 여기 하나만) */
   @keyframes pageIn { from { opacity:.7; transform:translateY(4px); } }
   .flow-info { gap:8px; }
   #reviewTools:has(#fReview[hidden]) { display:none; }
@@ -1057,7 +1062,7 @@
 <header>
   <button id="menuBtn" class="icon-btn" aria-label="메뉴 열기"><svg class="i"><use href="#i-menu"/></svg></button>
   <h1 id="appTitle">가계부</h1>
-  <button id="openSettings" class="icon-btn" aria-label="설정"><svg class="i"><use href="#i-gear"/></svg></button>
+  <button type="button" id="frGo" class="icon-btn" aria-label="친구"><span class="nav-ic"><svg class="i" aria-hidden="true"><use href="#i-s-friends"/></svg><b class="nbadge" id="frGoBadge" aria-hidden="true" hidden></b></span></button>
 </header>
 <div class="month-row" id="monthRow">
   <div class="month-pill">

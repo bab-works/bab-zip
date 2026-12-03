@@ -334,6 +334,11 @@ try {
   assert.equal((await call({ what: "me" }, b.tok)).social.dmUnread, 0, "opening the chat marks it read");
   assert.equal((await call({ what: "dm", name: "나", after: sent.id }, a.tok)).messages.length, 1, "after= returns only newer");
   assert.equal((await request({ what: "dm", name: "나" }, outsider.tok)).ok, false);
+  // 대화 읽기도 횟수 제한: 1분에 40번 넘으면 잠깐 막힘 (다른 사람은 그대로)
+  let blocked = null;
+  for (let k = 0; k < 45 && !blocked; k++) { const r = await request({ what: "dm", name: "가" }, b.tok); if (!r.ok) blocked = r; }
+  assert.match(blocked?.error || "", /잠시 후/, "DM reads are rate limited");
+  assert.ok(Array.isArray((await call({ what: "dm" }, a.tok)).threads), "limit is per person");
   await call({ ...save, item: { id: "b", title: "가상 영화" } }, b.tok);
   assert.equal(
     (await call({ what: "lists" }, b.tok)).lists.movie[0].others[0].name,

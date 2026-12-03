@@ -1,4 +1,5 @@
 // 가계부 대시보드 카드 실적: 결제수단 이름으로 카드별 이번 달 사용액(환불 차감·이체 제외), 모자란 금액, 눌러서 실적 금액 저장
+require('./sheet-read'); // 시트 읽기 POST → 가짜 시트가 알아보는 GET
 const { chromium, devices } = require('playwright'), fs = require('fs'), http = require('http'), path = require('path'), assert = require('assert');
 http.createServer((q, r) => { const f = path.join(__dirname, '..', q.url.split('?')[0] === '/' ? 'index.html' : q.url.split('?')[0]); fs.readFile(f, (e, b) => { r.writeHead(e ? 404 : 200, { 'Content-Type': f.endsWith('.js') ? 'text/javascript' : 'text/html' }); r.end(b); }); }).listen(8801, async () => {
   const b = await chromium.launch(), ctx = await b.newContext({ ...devices['iPhone 13'] }), p = await ctx.newPage(), posts = [];

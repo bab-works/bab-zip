@@ -1,4 +1,5 @@
 // 4단계 화면: 초대 → 가입(이메일·비밀번호) → 확인 메일 링크로 로그인 / 비밀번호 찾기 → 링크로 새 비밀번호 / 비밀번호 변경은 지금 비밀번호 확인 / 이메일 등록
+require('./sheet-read'); // 시트 읽기 POST → 가짜 시트가 알아보는 GET
 const { chromium, devices } = require('playwright'), fs = require('fs'), http = require('http'), path = require('path'), assert = require('assert');
 http.createServer((q, r) => { const f = path.join(__dirname, '..', q.url.split('?')[0] === '/' ? 'index.html' : q.url.split('?')[0]); fs.readFile(f, (e, b) => { r.writeHead(e ? 404 : 200, { 'Content-Type': f.endsWith('.js') ? 'text/javascript' : f.endsWith('.png') ? 'image/png' : 'text/html' }); r.end(b); }); }).listen(8793, async () => {
   const b = await chromium.launch();
@@ -60,7 +61,7 @@ http.createServer((q, r) => { const f = path.join(__dirname, '..', q.url.split('
   const owner = () => { localStorage.setItem('cfg', JSON.stringify({ url: 'https://script.google.com/macros/s/AKfycbzZWDgLW1AFlZbCGTgzWH0uZAs660hNJOh4YHzyqXFu4kZtyzUP_VWOBzj0T5PDBtxM/exec', token: 'so.before' })); localStorage.setItem('me', JSON.stringify({ token: 'so.before', role: 'owner', name: '서현' })); };
   let sheet; ({ p, sheet } = await page('', owner));
   await p.evaluate(() => { window.__askAuto = (m, isPrompt) => isPrompt ? 'seo@example.com' : true; });
-  await p.click('#openSettings'); await p.waitForSelector('#prefs[open]');
+  await p.click('#menuBtn'); await p.click('#menuSettings'); await p.waitForSelector('#prefs[open]');
   assert.match(await p.textContent('#prefEmailVal'), /등록 안 함/);
   await p.click('#prefPw'); await p.waitForSelector('#pwSheet[open]');
   await p.fill('#pwForm [name=cur]', 'wrong'); await p.fill('#pwForm [name=pw1]', 'new-pass-1'); await p.fill('#pwForm [name=pw2]', 'new-pass-1'); await p.click('#pwForm .primary'); await p.waitForTimeout(300);

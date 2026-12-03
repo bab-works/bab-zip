@@ -1,4 +1,5 @@
 // 일기 (주인만): 기분 + 글, 1초 뒤 자동 저장(친구 서버에 바로), 지난 일기 목록, 날짜 넘기기, 「오늘」 카드 / 친구 메뉴엔 없음
+require('./sheet-read'); // 시트 읽기 POST → 가짜 시트가 알아보는 GET
 // + 서드파티 키보드: 한글 조합 중 Enter는 검색 칸을 닫지 않음. 글은 전부 가짜
 const { chromium, devices } = require('playwright'), fs = require('fs'), http = require('http'), path = require('path'), assert = require('assert');
 const pad = n => String(n).padStart(2, '0'), d = new Date(), TODAY = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;

@@ -1,4 +1,5 @@
 // 사이드바(위 사용자명, 왼쪽 아래 설정) · 설정의 테마 5가지 · 앱 아이콘 3가지
+require('./sheet-read'); // 시트 읽기 POST → 가짜 시트가 알아보는 GET
 const { chromium, devices } = require('playwright'), fs = require('fs'), http = require('http'), path = require('path'), assert = require('assert');
 const S = process.argv[2] || require('os').tmpdir();
 http.createServer((q, r) => { const f = path.join(__dirname, '..', q.url.split('?')[0] === '/' ? 'index.html' : q.url.split('?')[0]); fs.readFile(f, (e, b) => { r.writeHead(e ? 404 : 200, { 'Content-Type': f.endsWith('.js') ? 'text/javascript' : f.endsWith('.png') ? 'image/png' : 'text/html' }); r.end(b); }); }).listen(8789, async () => {
@@ -30,7 +31,7 @@ http.createServer((q, r) => { const f = path.join(__dirname, '..', q.url.split('
   await p.reload(); await p.waitForTimeout(600);
   assert.equal(await p.evaluate(() => document.documentElement.dataset.skin), 'linear', 'theme kept after reload');
   // 앱 아이콘
-  await p.click('#openSettings'); await p.waitForSelector('#prefs[open]'); await p.click('#prefTheme'); await p.waitForSelector('#themeSheet[open]');
+  await p.click('#menuBtn'); await p.click('#menuSettings'); await p.waitForSelector('#prefs[open]'); await p.click('#prefTheme'); await p.waitForSelector('#themeSheet[open]');
   assert.deepEqual(await p.$$eval('#iconList [data-icon]', bs => bs.map(x => x.dataset.icon)), ['main', 'c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7']);
   await p.click('#iconList [data-icon=c5]'); assert.equal(await p.getAttribute('link[rel=manifest]', 'href'), 'manifest-c5.webmanifest');
   await p.click('#iconList [data-icon=c1]');

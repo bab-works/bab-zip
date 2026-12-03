@@ -684,6 +684,8 @@ async function dispatch(env, b, authorization, ip = "") {
       const m = await sql("INSERT INTO dms(sender,recipient,text,created) VALUES(?,?,?,?) RETURNING id,created", id, pal.id, text, now).first();
       return { wrote: true, message: { id: m.id, mine: true, text, at: m.created } };
     }
+    // 읽기는 대화를 보는 동안 4초마다 → 1분에 40번까지면 충분 (그 이상은 잘못 돈 반복)
+    check(!(await overLimit(env, "dmread:" + id, 40, 60, now)), "잠시 후 다시 열어 주세요");
     if (b.name) {
       check(pal, "친구와만 대화할 수 있어요");
       const msgs = await rows(`SELECT id,sender,text,created,seen FROM dms WHERE ((sender=?1 AND recipient=?2) OR (sender=?2 AND recipient=?1))

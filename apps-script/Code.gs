@@ -1139,6 +1139,11 @@ function doGet(e) {
 function doPost(e) {
   let b;
   try { b = JSON.parse(e.postData.contents); } catch (err) { return out_({ ok: false, error: '잘못된 요청' }); }
+  // 읽기(앱이 출입증을 주소 대신 본문에 담아 보냄) → doGet과 똑같이. 저장(op)은 여기로 못 들어오게 뺌
+  if(b.read && !b.action) {
+    const p={}; Object.keys(b).forEach(k=>{ if(k!=='read' && k!=='op' && b[k]!=null) p[k]=String(b[k]); });
+    return doGet({parameter:p});
+  }
   if(b.action==='friendCutover') {
     try{return out_(friendControl_(b));}catch(_){return out_({ok:false,error:'전환 설정을 확인해 주세요'});}
   }

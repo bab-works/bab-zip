@@ -1,5 +1,5 @@
 const $ = s => document.querySelector(s);
-const APP_VERSION = 'gagyebu-v123'; // sw.js의 CACHE와 같아야 함 (tests/version.js가 확인)
+const APP_VERSION = 'gagyebu-v124'; // sw.js의 CACHE와 같아야 함 (tests/version.js가 확인)
 // 터치로 연 창의 자동 포커스와 키보드로 이동한 위치를 구분한다.
 document.addEventListener('pointerdown', () => {
   document.documentElement.classList.add('pointer-focus');
@@ -265,7 +265,7 @@ async function api(body, qs = '') {
   const direct = directFriendUrl(body, qs);
   if (direct) return ['book', 'movie', 'ledger'].includes(new URLSearchParams(qs).get('what')) ? call(body, qs, direct).catch(() => call('', qs)) : call(body, qs, direct); // 안 되면 시트로 (카카오 키 없음·주인 확인 실패 등, 가계부는 시트가 서버에서 대신 받아 옴)
   if (!body) return call('', qs);
-  const viaGet = () => call('', '&op=' + encodeURIComponent(JSON.stringify(body))).then(r => {
+  const viaGet = () => call('', '&op=' + encodeURIComponent(JSON.stringify(body)), '', true).then(r => {
     if (!r.wrote) throw new Error('시트 쪽 코드가 예전 버전이에요 · Code.gs를 새 버전으로 배포해 주세요');
     return r;
   });
@@ -277,7 +277,14 @@ async function api(body, qs = '') {
     catch (e2) { throw Object.assign(new Error(`${e.message} · GET으로도 실패: ${e2.message}`), { unreached: e2.unreached, rejected: e2.rejected }); }
   }
 }
-async function call(body, qs = '', direct = '') {
+// 읽기도 POST 본문에 출입증을 담아 보냄 (주소창·서버 기록에 출입증이 남지 않게).
+// 시트가 아직 예전 Code.gs이거나 POST가 끊기면(아이폰 「Load failed」) 그때만 예전처럼 GET
+const readByGet = new Set(); // 읽기 POST를 모르는 예전 시트 주소
+async function call(body, qs = '', direct = '', get = false) {
+  if (!body && !direct && !get && cfg.url && !readByGet.has(cfg.url)) {
+    try { return await call(body, qs, direct, 'post'); }
+    catch (e) { if (!e.unreached && !/허용되지 않은 동작|잘못된 요청|알 수 없는/.test(e.message)) throw e; if (!e.unreached) readByGet.add(cfg.url); return call(body, qs, direct, true); }
+  }
   if (!cfg.url || !cfg.token) throw new Error('아직 내 시트에 연결하지 않았어요');
   // 45초 넘게 답이 없으면 끊고 알려 줌 (안 그러면 아이폰이 「Load failed」만 남김)
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 45000);
@@ -288,6 +295,8 @@ async function call(body, qs = '', direct = '') {
       : body
       // text/plain 이어야 Apps Script가 CORS 사전요청 없이 받음
       ? await fetch(cfg.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...body, token: cfg.token }), signal: ctl.signal })
+      : get === 'post'
+      ? await fetch(cfg.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ read: 1, ...Object.fromEntries(new URLSearchParams(qs)), token: cfg.token }), signal: ctl.signal })
       : await fetch(cfg.url + '?token=' + encodeURIComponent(cfg.token) + qs, { signal: ctl.signal });
     text = await res.text();
   } catch (e) {
@@ -1269,7 +1278,7 @@ function openPrefs() {
   renderFriends(); if (stale('me')) loadMe();
   if (!$('#prefs').open) $('#prefs').showModal();
 }
-$('#openSettings').addEventListener('click', openPrefs);
+$('#frGo').addEventListener('click', () => setSection('friends')); // 설정은 왼쪽 메뉴 맨 아래로 하나만
 $('#prefAdv').addEventListener('click', () => { $('#prefs').close(); openConn(); });
 // 테마·아이콘은 「테마 변경」에 들어가서
 $('#prefTheme').addEventListener('click', () => { renderSkins(); renderIcons(); $('#themeSheet').showModal(); });
@@ -1486,6 +1495,8 @@ function renderLists() {
   $('#lNav').innerHTML = tabs.map(([k, label]) => `<button type="button" data-list="${k}" ${k === curList ? 'aria-current="page"' : ''}><svg class="i" aria-hidden="true"><use href="#${document.getElementById('i-l-' + k) ? 'i-l-' + k : 'i-s-' + sec}"/></svg>${label}</button>`).join('')
     + '<button type="button" data-search><svg class="i" aria-hidden="true"><use href="#i-search"/></svg>검색</button>'; // 책 추가는 가계부처럼 떠 있는 ＋
   document.body.classList.add('tabbar');
+  const lname = (tabs.find(t => t[0] === curList) || tabs[0])[1];
+  $('#fab').setAttribute('aria-label', `${lname} 추가`); $('#lFlow').setAttribute('aria-label', `${lname} 표지 넘겨보기`); // 화면 읽기 프로그램이 지금 탭 이름으로 읽게
   movePill($('#lNav')); requestAnimationFrame(() => movePill($('#lNav'))); // 바로 다시 붙여서 깜빡임 없이 (방금 보이게 된 경우는 다음 프레임에)
   const q = $('#lq').value.trim().toLowerCase(), all = listSorted(curList);
   // 위쪽 분류 단추: 그 목록의 분류를 늘 전부 (영화는 영화·시리즈 먼저) + 개수. 기록이 없는 분류는 흐리게
@@ -1607,16 +1618,16 @@ function openFind() {
   $('#findRel').hidden = true; $('#findQ').value = ''; $('#findList').innerHTML = `<li class="empty">${t[2]}</li>`;
   if (!$('#bookFind').open) $('#bookFind').showModal(); $('#findQ').focus();
 }
-const escRow = (b, k) => `<li><img class="thumb" src="${esc(b.image)}" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><div><span>${esc(b.theme)}</span><small>${esc(joinDot([b.shop, b.area, b.genre]))}${L('escape').some(i => i.theme === b.theme) ? ' · 이미 기록에 있어요' : ''}</small>
+const escRow = (b, k) => `<li><img class="thumb" src="${esc(b.image)}" alt="" referrerpolicy="no-referrer"><div><span>${esc(b.theme)}</span><small>${esc(joinDot([b.shop, b.area, b.genre]))}${L('escape').some(i => i.theme === b.theme) ? ' · 이미 기록에 있어요' : ''}</small>
     <div class="find-to"><button type="button" class="small" data-k="${k}" data-to="escape">＋ 기록하기</button><button type="button" class="small" data-k="${k}" data-to="escapeWant">＋ 위시리스트</button></div></div></li>`;
 const findRow = (b, k) => {
   if (escMode()) return escRow(b, k);
-  if (sec === 'board') return `<li><img class="thumb" src="${esc(b.image)}" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><div><span>${esc(b.name)}</span><small>${b.maker != null ? esc(joinDot([b.maker, b.players, b.time])) : b.price ? b.price.toLocaleString('ko-KR') + '원' : ''}${L('board').some(i => i.name === b.name) ? ' · 이미 기록에 있어요' : ''}</small>
+  if (sec === 'board') return `<li><img class="thumb" src="${esc(b.image)}" alt="" referrerpolicy="no-referrer"><div><span>${esc(b.name)}</span><small>${b.maker != null ? esc(joinDot([b.maker, b.players, b.time])) : b.price ? b.price.toLocaleString('ko-KR') + '원' : ''}${L('board').some(i => i.name === b.name) ? ' · 이미 기록에 있어요' : ''}</small>
     <div class="find-to"><button type="button" class="small" data-k="${k}" data-to="board">＋ 기록하기</button><button type="button" class="small" data-k="${k}" data-to="boardWant">＋ 위시리스트</button></div></div></li>`;
-  if (sec === 'movie') return `<li><img class="thumb" src="${esc(b.image)}" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><div><span>${esc(b.title)}</span><small>${esc(joinDot([b.year, b.type, b.genre]))}${L('movie').some(i => i.title === b.title) ? ' · 이미 기록에 있어요' : ''}</small>
+  if (sec === 'movie') return `<li><img class="thumb" src="${esc(b.image)}" alt="" referrerpolicy="no-referrer"><div><span>${esc(b.title)}</span><small>${esc(joinDot([b.year, b.type, b.genre]))}${L('movie').some(i => i.title === b.title) ? ' · 이미 기록에 있어요' : ''}</small>
     <div class="find-to"><button type="button" class="small" data-k="${k}" data-to="movie">＋ 기록하기</button><button type="button" class="small" data-k="${k}" data-to="movieWant">＋ 위시리스트</button></div></div></li>`;
   const has = FIND_TO.filter(([l]) => L(l).some(i => i.title === b.title)).map(([, n]) => n);
-  return `<li><img class="thumb" src="${esc(b.image)}" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><div><span>${esc(b.title)}</span><small>${esc(b.author)}${has.length ? ' · ' + has.join('·') + '에 있어요' : ''}</small>
+  return `<li><img class="thumb" src="${esc(b.image)}" alt="" referrerpolicy="no-referrer"><div><span>${esc(b.title)}</span><small>${esc(b.author)}${has.length ? ' · ' + has.join('·') + '에 있어요' : ''}</small>
     <div class="find-to">${FIND_TO.map(([l, n]) => `<button type="button" class="small" data-k="${k}" data-to="${l}">＋ ${n}</button>`).join('')}</div></div></li>`;
 };
 const findMemo = new Map();
@@ -1797,6 +1808,8 @@ function setSection(k) {
   document.querySelector('nav').hidden = !money;
   $('#lNav').hidden = true; // 목록 화면이면 renderLists가 다시 켬
   $('#frNav').hidden = !fr; // 친구 탭은 피드 · DM · 검색 · 홈 탭 바
+  fr ? $('#frGo').setAttribute('aria-current', 'page') : $('#frGo').removeAttribute('aria-current');
+  $('#fab').setAttribute('aria-label', money ? '거래 추가' : habit ? '습관 추가' : '추가'); // 목록 화면은 renderLists가 목록 이름으로
   requestAnimationFrame(() => movePill(document.querySelector('nav')));
   $('#v-lists').hidden = money || habit || home || fr || nt || dy;
   $('#v-habit').hidden = !habit;
@@ -1932,7 +1945,7 @@ function renderHabits(month = hF.open) {
     const d = +ds.slice(8), wd = new Date(ds + 'T12:00:00').getDay(), due = habits.filter(h => dueOn(h, ds));
     const n = due.filter(h => hOk(h, ds)).length;
     const cls = [ds === today && 'today', ds > today && 'future', wd === 0 && 'sun', wd === 6 && 'sat'].filter(Boolean).join(' ');
-    html += `<button type="button" data-d="${ds}" class="${cls}" aria-pressed="${ds === hDay}" ${ds > today ? 'disabled' : ''} aria-label="${mo}월 ${d}일 ${n}/${due.length} 완료">
+    html += `<button type="button" data-d="${ds}" class="${cls}" aria-pressed="${ds === hDay}" ${ds > today ? 'disabled' : ''} aria-label="${+ds.slice(5, 7)}월 ${d}일 ${n}/${due.length} 완료">
       <span class="d">${month || d !== 1 ? d : +ds.slice(5, 7) + '/' + d}</span>${!due.length || ds > today ? '' : due.length <= 4 ? `<span class="hdots" aria-hidden="true">${due.map(h =>
         `<i class="${hOk(h, ds) ? 'on' : ''}" style="--c:${esc(hColor(h))}"></i>`).join('')}</span>`
         : `<span class="hbar${n === due.length ? ' full' : ''}" aria-hidden="true"><i style="width:${Math.round(n / due.length * 100)}%"></i></span>`}</button>`; // 습관이 많으면 점 대신 막대 (칸 밖으로 안 넘침)
@@ -2092,7 +2105,7 @@ function renderDash() {
   const all = RECENT_KEYS.flatMap(([k, key, ic]) => L(k).filter(i => !i.shared).map(i => ({ k, ic, img: i.image || '', t: i[key], d: i.date || (i.year ? `${parseInt(i.year)}-${String(parseInt(i.month) || 1).padStart(2, '0')}` : ''), r: i.rating || i.stars || '' })));
   const recent = all.filter(x => x.t).sort((a, b) => (b.d || '').localeCompare(a.d || '')).slice(0, 5);
   // 표지·포스터가 있으면 작은 그림, 안 불러와지면 이모지로 (이미지가 깨진 채로 남지 않게)
-  const thumb = x => x.img ? `<img class="thumb" src="${esc(x.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'em',textContent:'${x.ic}'}))">` : `<span class="em">${x.ic}</span>`;
+  const thumb = x => x.img ? `<img class="thumb" src="${esc(x.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-ic="${esc(x.ic)}">` : `<span class="em">${x.ic}</span>`;
   $('#dashRecent').innerHTML = recent.map(x => `<li data-go="${x.k}">${thumb(x)}<div><span>${esc(x.t)}</span><small>${esc(x.d)}</small></div><b>${esc(x.r)}</b></li>`).join('') || '<li class="empty">아직 기록이 없어요 · 메뉴에서 독서·방탈출을 골라 ＋로 남겨요</li>';
   // 함께한 기록 (친구가 나를 태그한 것)
   const shared = RECENT_KEYS.flatMap(([k, key, ic]) => L(k).filter(i => i.shared).map(i => ({ k, ic, t: i[key], by: i.shared, d: i.date || '' }))).sort((a, b) => b.d.localeCompare(a.d)).slice(0, 4);
@@ -2188,7 +2201,7 @@ async function shareInvite(name, inv, btn) {
   if (!inv) return toast('초대 링크를 만드는 중이에요 · 잠시 뒤 다시 눌러 주세요');
   const url = friendLink(inv);
   const text = [`💌 ${name}님, 하트에 초대해요!`, '하트 : 하비 트래커 · 습관과 취미 기록을 함께 남겨요', '',
-    '📲 시작하는 법', '① 아래 링크를 사파리로 열어 이메일·비밀번호로 가입', '② 메일함의 확인 링크를 누르면 가입 끝', '③ 공유 → 「홈 화면에 추가」 → 홈 화면 앱에서 로그인', '',
+    '📲 시작하는 법', '① 아래 링크를 사파리로 열어 이메일·비밀번호로 가입', '   카톡에서 열렸다면 오른쪽 아래 ⋯ → 「Safari로 열기」', '② 메일함의 확인 링크를 누르면 가입 끝', '③ 사파리에서 공유 → 「홈 화면에 추가」', '④ 홈 화면의 하트를 열고, 가입한 아이디와 비밀번호로 로그인', '',
     `🔑 아이디  ${name}`, '', `👉 ${url}`].join('\n');
   if (btn) flyPlane(btn);
   try { await navigator.clipboard.writeText(text); } catch (e) {} // 먼저 조용히 복사해 둠 (초대 글 전체)
@@ -2265,6 +2278,7 @@ $('#menuBtn').addEventListener('click', () => openMenu());
     const t = e.target, open = menu.open;
     if (t.closest('.menu-list.editing')) return; // 순서 바꾸는 중엔 밀어 닫기 안 함
     if (!open && (document.querySelector('dialog[open]') || t.closest('#calGrid, .wcol, input, textarea, select') || hScroll(t))) return;
+    if (!open && sec === 'friends' && frTab !== 'feed' && e.touches[0].clientX >= 24) return; // 친구 탭은 옆으로 밀면 탭 이동 (왼쪽 끝이나 첫 탭에선 메뉴)
     sw = { x: e.touches[0].clientX, y: e.touches[0].clientY, open, on: false, p: open ? 1 : 0, v: 0, lx: e.touches[0].clientX, lt: Date.now() };
   }, { passive: true });
   document.addEventListener('touchmove', e => {
@@ -2353,7 +2367,7 @@ document.addEventListener('error', e => {
     ph.style.transform = img.style.transform; img.replaceWith(ph); return;
   }
   const em = document.createElement('span');
-  em.className = 'em'; em.setAttribute('aria-hidden', 'true'); em.textContent = LIST_ICON[curList] || '🖼️';
+  em.className = 'em'; em.setAttribute('aria-hidden', 'true'); em.textContent = img.dataset.ic || LIST_ICON[curList] || '🖼️'; // 인라인 onerror 없이 (보안 정책 CSP가 막음)
   img.replaceWith(em);
 }, true);
 
@@ -2795,7 +2809,9 @@ function paintFriendDot() {
   const s = me.social || {}, req = (s.incoming || []).length, dm = s.dmUnread || 0;
   document.querySelector('#menuList [data-sec=friends]')?.classList.toggle('dot', !!(req || dm));
   const b = (el, n) => { if (el) { el.hidden = !n; el.textContent = n > 99 ? '99+' : n; } };
-  b(document.getElementById('dmBadge'), dm); b(document.getElementById('reqBadge'), req);
+  b(document.getElementById('dmBadge'), dm); b(document.getElementById('reqBadge'), req); b(document.getElementById('frGoBadge'), dm + req);
+  const go = document.getElementById('frGo');
+  if (go) go.setAttribute('aria-label', '친구' + (dm ? ` · 안 읽은 메시지 ${dm}개` : '') + (req ? ` · 받은 친구 신청 ${req}개` : ''));
 }
 // 방(선반)들: 위에 붙어 있는 방 칩 → 누르면 그 방으로. src는 id가 겹치지 않게 (m = 내 집, h = 친구 집)
 function roomsHTML(items, src) {
@@ -2856,7 +2872,48 @@ function renderSocial() {
     $('#myRooms').innerHTML = roomsHTML(items, 'm') || `<div class="card house-empty">아직 공개한 기록이 없어요<br>기록을 고칠 때 「친구 집에 공개」를 켜 보세요</div>`;
   }
 }
-const setFrTab = k => { if (k === frTab) { window.scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' }); return; } frTab = k; store.set('frTab', k); renderSocial(); replay($('#fr-' + k), 'enter'); window.scrollTo(0, 0); loadFrTab(); };
+const FR_TABS = ['feed', 'dm', 'search', 'home'];
+// dx: 옆으로 밀어서 바꿨으면 그 방향에서 미끄러져 들어옴
+const setFrTab = (k, dx) => { if (k === frTab) { window.scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' }); return; } frTab = k; store.set('frTab', k); renderSocial(); dx ? replay($('#fr-' + k), 'slide', dx) : replay($('#fr-' + k), 'enter'); window.scrollTo(0, 0); loadFrTab(); };
+// 친구 탭 안에서 좌우로 밀면 옆 탭으로 (피드 ↔ DM ↔ 검색 ↔ 홈). 선반·방 칩처럼 옆으로 넘기는 줄, 글 쓰는 칸, 화면 왼쪽 끝(메뉴 열기)에서 시작하면 양보
+{
+  const sideScroll = el => { for (; el && el !== document.body; el = el.parentElement) if (el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true; return false; };
+  let st = null;
+  $('#v-friends').addEventListener('touchstart', e => {
+    const t = e.touches[0];
+    st = e.touches.length === 1 && t.clientX >= 24 && !document.querySelector('dialog[open]') && !e.target.closest('input, textarea, select') && !sideScroll(e.target) ? { x: t.clientX, y: t.clientY, at: Date.now() } : null;
+  }, { passive: true });
+  $('#v-friends').addEventListener('touchend', e => {
+    if (!st) return; const t = e.changedTouches[0], dx = t.clientX - st.x, dy = t.clientY - st.y, quick = Date.now() - st.at < 700; st = null;
+    if (!quick || Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    const k = FR_TABS[FR_TABS.indexOf(frTab) + (dx < 0 ? 1 : -1)];
+    if (k) setFrTab(k, dx < 0 ? '40px' : '-40px');
+  }, { passive: true });
+}
+// 친구 집 · 대화: 왼쪽 가장자리에서 오른쪽으로 밀면 손가락을 따라 밀려나며 뒤로 (아이폰 뒤로 가기처럼)
+document.querySelectorAll('dialog.push').forEach(d => {
+  d.addEventListener('animationend', e => { if (e.target === d && e.animationName === 'pushIn') d.classList.add('settled'); });
+  d.addEventListener('close', () => { d.classList.remove('settled', 'snap'); d.style.transform = ''; });
+  let g = null;
+  d.addEventListener('touchstart', e => {
+    const t = e.touches[0], left = d.getBoundingClientRect().left;
+    g = e.touches.length === 1 && t.clientX - left < 24 ? { x: t.clientX, y: t.clientY, on: false, dx: 0, v: 0, lx: t.clientX, lt: Date.now() } : null;
+  }, { passive: true });
+  d.addEventListener('touchmove', e => {
+    if (!g) return; const t = e.touches[0], dx = t.clientX - g.x, dy = t.clientY - g.y;
+    if (!g.on) { if (Math.abs(dy) > 10 && Math.abs(dy) > dx) { g = null; return; } if (dx < 8) return; g.on = true; d.classList.add('settled'); d.classList.remove('snap'); }
+    e.preventDefault();
+    const now = Date.now(); g.v = (t.clientX - g.lx) / Math.max(16, now - g.lt); g.lx = t.clientX; g.lt = now;
+    g.dx = Math.max(0, dx); d.style.transform = `translateX(${g.dx}px)`;
+  }, { passive: false });
+  const end = () => {
+    if (!g?.on) { g = null; return; }
+    const back = g.v > 0.5 || g.dx > d.offsetWidth * 0.35; g = null;
+    if (back) d.close();
+    else { d.classList.add('snap'); d.style.transform = ''; setTimeout(() => d.classList.remove('snap'), 260); }
+  };
+  d.addEventListener('touchend', end); d.addEventListener('touchcancel', end);
+});
 function loadFrTab(force) {
   if (frTab === 'feed' || frTab === 'search') { if (force || stale('feed')) loadFeed(); }
   if (frTab === 'dm' && (force || stale('dm'))) loadDm();
@@ -3012,7 +3069,7 @@ function openChat(name) {
 $('#chat').addEventListener('close', () => { clearInterval(chatTimer); chatWith = ''; if (sec === 'friends') loadDm(); });
 $('#chatClose').addEventListener('click', () => $('#chat').close());
 $('#chatWho').addEventListener('click', () => { const n = chatWith; $('#chat').close(); visitHouse(n); });
-function chatInput() { const t = $('#chatText'); t.style.height = 'auto'; t.style.height = Math.min(120, t.scrollHeight) + 'px'; $('#chatSend').disabled = !t.value.trim(); }
+function chatInput() { const t = $('#chatText'); t.style.height = 'auto'; t.style.height = Math.min(120, Math.max(46, t.scrollHeight + t.offsetHeight - t.clientHeight)) + 'px'; $('#chatSend').disabled = !t.value.trim(); } // 높이에 테두리까지 더해야 글자 아래가 안 잘림
 $('#chatText').addEventListener('input', chatInput);
 $('#chatText').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer:fine)').matches) { e.preventDefault(); $('#chatForm').requestSubmit(); } });
 async function sendDm(m) {

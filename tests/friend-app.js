@@ -1,4 +1,5 @@
 // 친구 접속코드 화면: 가계부 숨김 → 독서로, 남이 태그한 기록은 읽기 전용 배지, 습관은 ＋로 직접 / 주인 설정의 친구 초대
+require('./sheet-read'); // 시트 읽기 POST → 가짜 시트가 알아보는 GET
 const { chromium, devices } = require('playwright'), fs = require('fs'), http = require('http'), path = require('path'), assert = require('assert');
 http.createServer((q, r) => { const f = path.join(__dirname, '..', q.url.split('?')[0] === '/' ? 'index.html' : q.url.split('?')[0]); fs.readFile(f, (e, b) => { r.writeHead(e ? 404 : 200, { 'Content-Type': f.endsWith('.js') ? 'text/javascript' : 'text/html' }); r.end(b); }); }).listen(8788, async () => {
   const b = await chromium.launch();
@@ -58,13 +59,13 @@ http.createServer((q, r) => { const f = path.join(__dirname, '..', q.url.split('
   await p.evaluate(() => { window.__askAuto = () => true; }); await p.click('#hList li div'); await p.waitForSelector('#hDetail[open]'); await p.click('#hdDelete'); await p.waitForTimeout(400);
   assert.equal(posts.at(-1).action, 'habitDelete');
   // 설정: 친구 코드로 연결됨, 초대 칸 없음
-  await p.click('#openSettings'); await p.waitForTimeout(400);
+  await p.click('#menuBtn'); await p.click('#menuSettings'); await p.waitForTimeout(400);
   assert.equal(await p.isVisible('#friendBox'), false); assert.match(await p.textContent('#friendMe'), /친구로 로그인했어요/);
 
   // 주인: 설정에서 친구 초대 → 접속 링크 복사
   const o = await page('owner-pw', 'owner');
   assert.equal(await o.p.textContent('#appTitle'), '가계부');
-  await o.p.click('#openSettings'); await o.p.waitForTimeout(600);
+  await o.p.click('#menuBtn'); await o.p.click('#menuSettings'); await o.p.waitForTimeout(600);
   assert.match(await o.p.textContent('#friendList'), /민지/); assert.equal(await o.p.inputValue('#myName'), '나리');
   await o.p.evaluate(() => { navigator.share = undefined; }); // 공유 시트가 없는 경우 → 링크 + 복사하기/취소 창
   await o.p.fill('#inviteName', '준호'); await o.p.click('#inviteBtn');
