@@ -88,7 +88,7 @@ try {
     return res.json();
   };
   // CORS: 앱 주소(GitHub Pages·Vercel)만 그 주소로 답하고, 다른 곳은 기본 주소
-  for (const [from, want] of [["https://app.habit-tracker.party", "https://app.habit-tracker.party"], ["https://bab-zip.vercel.app", "https://bab-zip.vercel.app"], ["https://evil.example", "https://bab-works.github.io"]]) {
+  for (const [from, want] of [["https://app.habit-tracker.party", "https://app.habit-tracker.party"], ["https://bab-zip.vercel.app", "https://bab-zip.vercel.app"], ["https://bab-zip-git-friends-insta-bab-works.vercel.app", "https://bab-zip-git-friends-insta-bab-works.vercel.app"], ["https://bab-zip-git-x-other.vercel.app", "https://bab-works.github.io"], ["https://evil.example", "https://bab-works.github.io"]]) {
     const r = await mf.dispatchFetch("http://localhost/", { method: "OPTIONS", headers: { Origin: from } });
     assert.equal(r.headers.get("Access-Control-Allow-Origin"), want);
   }
@@ -135,7 +135,7 @@ try {
     (await call({ action: "promoteSnapshot" }, bridge)).active,
     true,
   );
-  for (const f of ["migrations/0003_sms.sql", "migrations/0004_sessions.sql", "migrations/0005_ledger.sql", "migrations/0006_email.sql", "migrations/0007_diary.sql"]) for (const stmt of (await readFile(new URL(f, root), "utf8")).replace(/^--.*$/gm, "").split(";").filter((s) => s.trim())) await db.prepare(stmt).run();
+  for (const f of ["migrations/0003_sms.sql", "migrations/0004_sessions.sql", "migrations/0005_ledger.sql", "migrations/0006_email.sql", "migrations/0007_diary.sql", "migrations/0008_dm.sql"]) for (const stmt of (await readFile(new URL(f, root), "utf8")).replace(/^--.*$/gm, "").split(";").filter((s) => s.trim())) await db.prepare(stmt).run();
   const invite = (name) => call({ action: "invite", name }, bridge);
   const a = await invite("가"),
     b = await invite("나"),
@@ -216,6 +216,8 @@ try {
   await call({ action: "ownerSession", hash: createHash("sha256").update(ownerTok).digest("hex"), expires: 2e9 }, bridge);
   assert.equal((await call({ what: "book", q: "만조", token: ownerTok })).source, "kakao");
   assert.equal((await call({ what: "movie", q: "가상", token: ownerTok })).source, "tmdb");
+  assert.ok(Array.isArray((await call({ what: "dm", token: ownerTok })).threads), "owner reads DMs directly");
+  assert.ok(Array.isArray((await call({ what: "feed", token: ownerTok })).feed), "owner reads the feed directly");
   assert.equal((await request({ what: "lists", token: ownerTok })).ok, false, "owner token opens searches only");
   assert.equal((await request({ what: "book", q: "만조", token: "wrong" })).ok, false);
   await call({ action: "dropOwnerSessions" }, bridge);
@@ -314,6 +316,24 @@ try {
   assert.deepEqual(house.items.movie, [
     { id: "x", title: "가상 영화", review: "수정" },
   ]);
+  // 피드: 친구가 공개한 것만, 함께한 사람·비용·밑줄은 빼고
+  const feed = (await call({ what: "feed" }, b.tok)).feed;
+  assert.deepEqual(feed.map((f) => [f.name, f.list, f.item.title, f.item.with, f.item.cost]), [["가", "movie", "가상 영화", undefined, undefined]]);
+  assert.equal((await call({ what: "feed" }, outsider.tok)).feed.length, 0, "strangers see no feed");
+  // DM: 친구끼리만, 안 읽은 수, 열면 읽음
+  assert.match((await request({ action: "dmSend", name: "나", text: "안녕" }, outsider.tok)).error, /친구에게만/);
+  assert.equal((await request({ action: "dmSend", name: "나", text: "x".repeat(1001) }, a.tok)).ok, false);
+  const sent = (await call({ action: "dmSend", name: "나", text: " 안녕 " }, a.tok)).message;
+  assert.deepEqual([sent.mine, sent.text], [true, "안녕"]);
+  await call({ action: "dmSend", name: "나", text: "책 봤어?" }, a.tok);
+  assert.equal((await call({ what: "me" }, b.tok)).social.dmUnread, 2);
+  const threads = (await call({ what: "dm" }, b.tok)).threads;
+  assert.deepEqual([threads[0].name, threads[0].unread, threads[0].last.text, threads[0].last.mine], ["가", 2, "책 봤어?", false]);
+  const talk = await call({ what: "dm", name: "가" }, b.tok);
+  assert.deepEqual(talk.messages.map((m) => [m.mine, m.text]), [[false, "안녕"], [false, "책 봤어?"]]);
+  assert.equal((await call({ what: "me" }, b.tok)).social.dmUnread, 0, "opening the chat marks it read");
+  assert.equal((await call({ what: "dm", name: "나", after: sent.id }, a.tok)).messages.length, 1, "after= returns only newer");
+  assert.equal((await request({ what: "dm", name: "나" }, outsider.tok)).ok, false);
   await call({ ...save, item: { id: "b", title: "가상 영화" } }, b.tok);
   assert.equal(
     (await call({ what: "lists" }, b.tok)).lists.movie[0].others[0].name,

@@ -608,7 +608,7 @@ async function dispatch(env, b, authorization, ip = "") {
         : null;
   check(me, "로그인이 필요해요");
   // 주인 출입증으로 친구 서버에서 할 수 있는 건 책·영화 검색뿐 (나머지는 시트를 거침)
-  check(service || me.id !== owner || (!action && ["book", "movie", "diary", ...LEDGER_READ].includes(b.what)) || LEDGER_WRITE.includes(action) || action === "diarySave", "로그인이 필요해요");
+  check(service || me.id !== owner || (!action && ["book", "movie", "diary", "feed", "dm", ...LEDGER_READ].includes(b.what)) || LEDGER_WRITE.includes(action) || ["diarySave", "dmSend"].includes(action), "로그인이 필요해요");
   if (action === "session") { // 예전 접속코드 → 출입증으로 바꾸기
     check(!me.hash && me.id !== owner);
     return { role: "friend", name: me.name, token: await newSession(env, me.id, now) };
@@ -659,7 +659,44 @@ async function dispatch(env, b, authorization, ip = "") {
       ownerName:
         (await sql("SELECT name FROM accounts WHERE id='owner'").first())
           ?.name || "",
+      dmUnread: (await sql("SELECT count(*) n FROM dms d WHERE recipient=? AND NOT seen AND sender IN (SELECT id FROM (" + friendsQuery + "))", id).first())?.n || 0,
     };
+  }
+  // 피드: 친구들이 공개한 기록, 기록한 날짜 최신순 (같은 날이면 늦게 바뀐 것 먼저)
+  if (!action && b.what === "feed") {
+    const out = [];
+    for (const r of await rows(
+      `SELECT f.name,f.icon,r.list,r.item FROM records r JOIN publications p USING(person,list,id) JOIN (${friendsQuery}) f ON f.id=r.person
+      ORDER BY coalesce(json_extract(r.item,'$.date'),'') DESC, r.updated DESC LIMIT 80`, id)) {
+      const { with: companions, cost, quotes, ...item } = JSON.parse(r.item);
+      out.push({ name: r.name, icon: r.icon, list: r.list, item });
+    }
+    return { feed: out };
+  }
+  // DM: 친구끼리만. what=dm → 대화 목록(친구마다 마지막 메시지·안 읽은 수), name을 주면 그 친구와의 대화(읽음 처리)
+  if ((!action && b.what === "dm") || action === "dmSend") {
+    const friends = await network(), pal = b.name ? friends.find((f) => f.name === String(b.name)) : null;
+    if (action === "dmSend") {
+      check(pal, "친구에게만 메시지를 보낼 수 있어요");
+      const text = String(b.text || "").trim();
+      check(text && text.length <= 1000, "메시지는 1000자까지 보낼 수 있어요");
+      check(!(await overLimit(env, "dm:" + id, 60, 600, now)), "잠시 후 다시 보내 주세요");
+      const m = await sql("INSERT INTO dms(sender,recipient,text,created) VALUES(?,?,?,?) RETURNING id,created", id, pal.id, text, now).first();
+      return { wrote: true, message: { id: m.id, mine: true, text, at: m.created } };
+    }
+    if (b.name) {
+      check(pal, "친구와만 대화할 수 있어요");
+      const msgs = await rows(`SELECT id,sender,text,created,seen FROM dms WHERE ((sender=?1 AND recipient=?2) OR (sender=?2 AND recipient=?1))
+        AND id>?3 ORDER BY id DESC LIMIT 100`, id, pal.id, Number(b.after) || 0);
+      await sql("UPDATE dms SET seen=1 WHERE sender=? AND recipient=? AND NOT seen", pal.id, id).run();
+      return { name: pal.name, icon: pal.icon, messages: msgs.reverse().map((m) => ({ id: m.id, mine: m.sender === id, text: m.text, at: m.created, seen: !!m.seen })) };
+    }
+    const last = await rows(`SELECT CASE WHEN sender=?1 THEN recipient ELSE sender END pal, text, created, sender=?1 mine,
+      (SELECT count(*) FROM dms u WHERE u.sender=CASE WHEN d.sender=?1 THEN d.recipient ELSE d.sender END AND u.recipient=?1 AND NOT u.seen) unread
+      FROM dms d WHERE id IN (SELECT max(id) FROM dms WHERE sender=?1 OR recipient=?1 GROUP BY min(sender,recipient), max(sender,recipient))`, id);
+    const byId = new Map(last.map((x) => [x.pal, x]));
+    return { threads: friends.map((f) => ({ name: f.name, icon: f.icon, last: byId.get(f.id) ? { text: byId.get(f.id).text, at: byId.get(f.id).created, mine: !!byId.get(f.id).mine } : null, unread: byId.get(f.id)?.unread || 0 }))
+      .sort((a, b) => (b.last?.at || 0) - (a.last?.at || 0)) };
   }
   if (["ownerOverlay", "projectionContext"].includes(b.what)) {
     check(service);
@@ -1050,12 +1087,14 @@ function validId(v) {
 
 // 앱이 열리는 주소들 (GitHub Pages → Vercel 이전 중엔 둘 다)
 const APP_ORIGINS = ["https://bab-works.github.io", "https://app.habit-tracker.party", "https://bab-zip.vercel.app"];
+// Vercel 미리보기(브랜치·PR마다 생기는 주소). 로그인은 그 주소에서 따로 해야 함
+const PREVIEW_ORIGIN = /^https:\/\/bab-zip-[a-z0-9-]+-bab-works\.vercel\.app$/;
 export default {
   async fetch(request, env) {
     const origin = request.headers.get("Origin");
     const headers = {
       "Cache-Control": "no-store",
-      "Access-Control-Allow-Origin": APP_ORIGINS.includes(origin) ? origin : APP_ORIGINS[0],
+      "Access-Control-Allow-Origin": APP_ORIGINS.includes(origin) || PREVIEW_ORIGIN.test(origin || "") ? origin : APP_ORIGINS[0],
       Vary: "Origin",
       "Access-Control-Allow-Headers": "Content-Type, Authorization",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
