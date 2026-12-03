@@ -23,6 +23,7 @@ AI 코딩 도우미(Codex, Claude 등)가 이 저장소를 고칠 때 먼저 읽
 | `guide/` | 「홈 화면에 추가」 안내 그림(`node guide/make.js`로 다시 만듦) |
 | `tests/` | Playwright 테스트(아래 4번) |
 | `.claude/skills/` | 디자인 스킬 5개(frontend-design·ui-ux-pro-max·hallmark·emil-design-eng·web-design-guidelines). 원본·라이선스는 그 폴더 README. 화면을 고칠 때 쓰되, 이 문서의 디자인 원칙이 먼저 |
+| `.mcp.json` | Chrome DevTools MCP(`chrome-devtools-mcp`). AI가 크롬을 열어 화면 확인·스냅샷·콘솔·네트워크·성능(Lighthouse·트레이스)을 본다. 머리 없는(headless) 창, 휴대폰 크기(390×844), 매번 새 프로필, Google 사용 통계·CrUX 전송 끔. 클라우드 환경에서는 외부 사이트가 막혀 있어 `file://`나 로컬 서버로 연다 |
 | `push/worker.js` | 알림 서버(클라우드플레어 워커, 아직 미사용: `PUSH_URL`이 빈 값) |
 | `widget/scriptable.js`, `widget/today.js`, `widget/cards.js` | 아이폰 Scriptable 위젯(요약·오늘 쓴 돈·카드 실적). 친구 서버에 `Authorization: Bearer wk.…`(위젯 열쇠)로 `what=summary`만 읽음. 앱 설정 「홈 화면 위젯」이 열쇠를 만들어 `KEY` 자리에 넣고 코드를 복사해 줌(새로 만들면 예전 열쇠는 끝). `tests/widgets.js`가 가짜 Scriptable로 크기별 확인 |
 
