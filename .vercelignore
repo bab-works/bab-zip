@@ -7,3 +7,4 @@ tests
 worker
 guide/make.js
 *.md
+.claude

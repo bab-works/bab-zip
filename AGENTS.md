@@ -22,6 +22,7 @@ AI 코딩 도우미(Codex, Claude 등)가 이 저장소를 고칠 때 먼저 읽
 | `apps-script/deploy/put-code.js`, `.github/workflows/deploy-gas.yml` | Code.gs 자동 배포 |
 | `guide/` | 「홈 화면에 추가」 안내 그림(`node guide/make.js`로 다시 만듦) |
 | `tests/` | Playwright 테스트(아래 4번) |
+| `.claude/skills/` | 디자인 스킬 5개(frontend-design·ui-ux-pro-max·hallmark·emil-design-eng·web-design-guidelines). 원본·라이선스는 그 폴더 README. 화면을 고칠 때 쓰되, 이 문서의 디자인 원칙이 먼저 |
 | `push/worker.js` | 알림 서버(클라우드플레어 워커, 아직 미사용: `PUSH_URL`이 빈 값) |
 | `widget/scriptable.js`, `widget/today.js`, `widget/cards.js` | 아이폰 Scriptable 위젯(요약·오늘 쓴 돈·카드 실적). 친구 서버에 `Authorization: Bearer wk.…`(위젯 열쇠)로 `what=summary`만 읽음. 앱 설정 「홈 화면 위젯」이 열쇠를 만들어 `KEY` 자리에 넣고 코드를 복사해 줌(새로 만들면 예전 열쇠는 끝). `tests/widgets.js`가 가짜 Scriptable로 크기별 확인 |
 
