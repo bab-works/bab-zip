@@ -87,6 +87,11 @@ try {
     });
     return res.json();
   };
+  // CORS: 앱 주소(GitHub Pages·Vercel)만 그 주소로 답하고, 다른 곳은 기본 주소
+  for (const [from, want] of [["https://app.habit-tracker.party", "https://app.habit-tracker.party"], ["https://bab-zip.vercel.app", "https://bab-zip.vercel.app"], ["https://evil.example", "https://bab-works.github.io"]]) {
+    const r = await mf.dispatchFetch("http://localhost/", { method: "OPTIONS", headers: { Origin: from } });
+    assert.equal(r.headers.get("Access-Control-Allow-Origin"), want);
+  }
   const call = async (body, token) => {
     const result = await request(body, token);
     assert.equal(result.ok, true, result.error);

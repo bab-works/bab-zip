@@ -1,0 +1,9 @@
+# 앱 화면에 필요 없는 것 (서버 코드·테스트·이전 도구)은 Vercel에 올리지 않음
+.github
+apps-script
+migration
+push
+tests
+worker
+guide/make.js
+*.md
