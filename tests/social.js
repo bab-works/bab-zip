@@ -132,10 +132,35 @@ http.createServer((q, r) => { const f = path.join(__dirname, '..', q.url.split('
   assert.equal(posts.filter(o => o.action === 'setHouse').at(-1).icon, 'i:c3'); assert.match(await p.$eval('#myHouse .h-av', e => e.style.backgroundImage), /icon-c3/);
   await p.route('https://bab-zip-friends.tjdghks1119.workers.dev/p/**', rt => rt.fulfill({ contentType: 'image/png', body: fs.readFileSync(path.join(__dirname, '..', 'icon-192.png')) }));
   await p.click('#avatarEdit'); await p.waitForSelector('#avatarSheet[open]');
-  await p.setInputFiles('#avatarFile', path.join(__dirname, '..', 'icon-192.png')); await p.waitForSelector('#avatarSheet', { state: 'hidden' });
+  await p.setInputFiles('#avatarFile', path.join(__dirname, '..', 'icon-192.png')); await p.waitForSelector('#photoEdit[open]');
+  // 사진 편집: 3x3 격자 · 끌어서 옮기기 · 크기 막대 · 필터
+  await p.waitForSelector('#avatarSheet', { state: 'hidden' }); // 고르기 창은 닫히고 편집 창만
+  assert.equal(await p.isVisible('#peFrame .pe-grid'), true); assert.equal(await p.$eval('#peFrame .pe-grid', e => getComputedStyle(e, '::before').borderLeftWidth), '1px', '3x3 grid lines');
+  assert.equal(await p.locator('#peFilters [data-f]').count(), 7); assert.equal(await p.getAttribute('#peFilters [data-f=none]', 'aria-checked'), 'true');
+  await p.$eval('#peZoom', e => { e.value = 2; e.dispatchEvent(new Event('input', { bubbles: true })); });
+  const tf0 = await p.$eval('#peImg', e => e.style.transform); assert.match(tf0, /scale\(2\)/, 'the size bar zooms');
+  const fb = await p.locator('#peFrame').boundingBox();
+  await p.mouse.move(fb.x + fb.width / 2, fb.y + fb.height / 2); await p.mouse.down(); await p.mouse.move(fb.x + fb.width / 2 + 40, fb.y + fb.height / 2 + 30, { steps: 4 });
+  assert.equal(await p.$eval('#peFrame', e => e.classList.contains('drag')), true); await p.mouse.up();
+  assert.notEqual(await p.$eval('#peImg', e => e.style.transform), tf0, 'dragging moves the photo');
+  await p.mouse.move(fb.x + 10, fb.y + 10); await p.mouse.down(); await p.mouse.move(fb.x + fb.width, fb.y + fb.height, { steps: 4 }); await p.mouse.up();
+  const [tx, ty] = await p.$eval('#peImg', e => e.style.transform.match(/translate\(([-\d.]+)px, ?([-\d.]+)px\)/).slice(1).map(Number));
+  assert.ok(Math.abs(tx) <= fb.width / 2 + 1 && Math.abs(ty) <= fb.height / 2 + 1, `the photo never leaves an empty edge (${tx}, ${ty})`);
+  await p.click('#peFilters [data-f=mono]'); assert.equal(await p.getAttribute('#peFilters [data-f=mono]', 'aria-checked'), 'true');
+  assert.equal(await p.$eval('#pePic', e => e.style.filter), 'url("#pf-mono")');
+  await p.screenshot({ path: require('os').tmpdir() + '/photo-edit.png' });
+  await p.click('#peSave'); await p.waitForSelector('#photoEdit', { state: 'hidden' });
   const ph = posts.filter(o => o.action === 'setPhoto').at(-1); assert.match(ph.photo, /^data:image\/jpeg;base64,/); assert.ok(ph.photo.length < 60000, 'sent small (256px)');
+  const px = await p.evaluate(async u => { const i = new Image(); i.src = u; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0);
+    let sp = 0; const d = x.getImageData(0, 0, c.width, c.height).data; for (let k = 0; k < d.length; k += 4) sp = Math.max(sp, Math.abs(d[k] - d[k + 1]), Math.abs(d[k + 1] - d[k + 2])); return [c.width, sp]; }, ph.photo);
+  assert.equal(px[0], 256); assert.ok(px[1] < 12, 'black-and-white filter is in the saved photo: ' + px[1]);
   assert.match(await p.$eval('#myHouse .h-av', e => e.style.backgroundImage), /workers\.dev\/p\/P{24}/, 'shows the uploaded photo');
   await p.screenshot({ path: require('os').tmpdir() + '/home-photo.png' });
+  // 사이드바 프로필에서도: 같은 사진이 보이고, 누르면 프로필 사진 고르기
+  await p.click('#menuBtn'); await p.waitForSelector('#menu[open]'); await p.waitForTimeout(450);
+  assert.match(await p.$eval('#menuAvatar', e => e.style.backgroundImage), /workers\.dev\/p\/P{24}/, 'menu shows my profile photo');
+  assert.equal(await p.getAttribute('#menuAv', 'aria-label'), '프로필 사진 바꾸기');
+  await p.click('#menuAv'); await p.waitForSelector('#avatarSheet[open]'); await p.click('#avatarClose'); await p.waitForSelector('#avatarSheet', { state: 'hidden' });
   // 6) 방탈출: 친구 평가가 내 줄에 함께 / 친구 기록 → 내 평가 남기기 → 한 줄로 합쳐짐 + 공개 켜기
   await p.evaluate(() => setSection('escape')); await p.waitForTimeout(500);
   assert.match(await p.getAttribute('#fab', 'aria-label'), /^방탈출.* 추가$/, 'the ＋ button says what it adds here'); assert.match(await p.getAttribute('#lFlow', 'aria-label'), /^방탈출.* 표지 넘겨보기$/);

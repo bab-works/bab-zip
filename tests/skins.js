@@ -11,7 +11,7 @@ http.createServer((q, r) => { const f = path.join(__dirname, '..', q.url.split('
   await p.goto('http://localhost:8789/'); await p.waitForTimeout(1000);
   // 사이드바: 위에 사용자명, 아래 설정
   await p.click('#menuBtn'); await p.waitForTimeout(500);
-  assert.equal(await p.textContent('#menuName'), '서현'); assert.match(await p.getAttribute('#menuAvatar', 'style'), /icon-180\.png/, 'app icon in the circle');
+  assert.equal(await p.textContent('#menuName'), '서현'); assert.equal(await p.locator('#menuAvatar.h-av.person').count(), 1, 'my profile picture (default person) in the circle'); assert.equal(await p.getAttribute('#menuAv', 'aria-label'), '프로필 사진 바꾸기');
   const [top, foot] = await p.$$eval('#menuUser, #menuSettings', els => els.map(e => e.getBoundingClientRect().top));
   assert.ok(foot > 500 && top < 120, `name at top, settings at bottom (${top}, ${foot})`);
   await p.click('#menuSettings'); await p.waitForSelector('#prefs[open]');
