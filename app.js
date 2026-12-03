@@ -1,5 +1,5 @@
 const $ = s => document.querySelector(s);
-const APP_VERSION = 'gagyebu-v125'; // sw.js의 CACHE와 같아야 함 (tests/version.js가 확인)
+const APP_VERSION = 'gagyebu-v126'; // sw.js의 CACHE와 같아야 함 (tests/version.js가 확인)
 // 터치로 연 창의 자동 포커스와 키보드로 이동한 위치를 구분한다.
 document.addEventListener('pointerdown', () => {
   document.documentElement.classList.add('pointer-focus');
@@ -1316,6 +1316,15 @@ $('#pwForm').addEventListener('submit', async e => {
 $('#prefsClose').addEventListener('click', () => $('#prefs').close());
 $('#menuSettings').addEventListener('click', () => { $('#menu').close(); setTimeout(openPrefs, 200); });
 $('#menuUser').addEventListener('click', () => { $('#menu').close(); setTimeout(openPrefs, 200); });
+// 사이드바 프로필 그림: 로그인했으면 친구에게 보이는 프로필 그림(눌러서 바꾸기), 아니면 앱 아이콘
+const canProfile = () => !!cfg.token;
+function paintMenuAvatar() {
+  const btn = $('#menuAv'), ok = canProfile(), h = social().house || {};
+  $('#menuAvatar').outerHTML = ok ? houseArt(h.icon, '', h.photo).replace('<span class="h-av', '<span id="menuAvatar" class="h-av') : '<span class="avatar" id="menuAvatar" aria-hidden="true"></span>';
+  if (!ok) paintAvatar($('#menuAvatar'));
+  btn.classList.toggle('plain', !ok); btn.setAttribute('aria-label', ok ? '프로필 사진 바꾸기' : '설정 열기');
+}
+$('#menuAv').addEventListener('click', () => { $('#menu').close(); setTimeout(canProfile() ? openAvatar : openPrefs, 200); });
 $('#settings').addEventListener('close', () => {
   if ($('#settings').returnValue !== 'save') return;
   const f = $('#settingsForm'), link = f.link.value.trim();
@@ -2272,7 +2281,7 @@ function openMenu(dragging) {
   const nm = me.token === cfg.token && me.name ? me.name : '';
   $('#menuName').textContent = nm || (isFriend() ? '친구' : '이름을 정해 주세요');
   $('#menuRole').textContent = isFriend() ? '친구 접속코드' : cfg.token ? '내 시트 · 눌러서 설정' : '아직 연결 전';
-  paintAvatar($('#menuAvatar'));
+  paintMenuAvatar();
   menuP(0, true); root.classList.add('menu-open');
   $('#menu').showModal();
   if (dragging) return;
@@ -2997,24 +3006,105 @@ function openAvatar() {
     return `<button type="button" role="radio" data-av="${esc(v)}" aria-checked="${v === cur}" aria-label="${esc(n)}">${houseArt(v, '', ph)}</button>`; }).join('');
   $('#avatarSheet').showModal();
 }
-const setAvatar = icon => { me.social = { ...social(), house: { ...social().house, icon } }; store.set('me', me); saveHouse(); renderSocial(); };
+const setAvatar = icon => { me.social = { ...social(), house: { ...social().house, icon } }; store.set('me', me); saveHouse(); renderSocial(); paintMenuAvatar(); };
 $('#avatarList').addEventListener('click', e => { const b = e.target.closest('[data-av]'); if (!b) return; setAvatar(b.dataset.av); $('#avatarSheet').close(); toast('프로필을 바꿨어요'); });
 $('#avatarClose').addEventListener('click', () => $('#avatarSheet').close());
 $('#avatarAlbum').addEventListener('click', () => $('#avatarFile').click());
-// 사진은 가운데를 정사각형으로 잘라 256px JPEG로 줄여서 올림 (원본은 보내지 않음)
-async function squarePhoto(file) {
-  let src; try { src = await createImageBitmap(file); } catch (e) { src = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = URL.createObjectURL(file); }); }
-  const w = src.width, h = src.height, side = Math.min(w, h), c = document.createElement('canvas'); c.width = c.height = 256;
-  c.getContext('2d').drawImage(src, (w - side) / 2, (h - side) / 2, side, side, 0, 0, 256, 256);
+// 사진 편집: 끌어서 옮기기 · 두 손가락/막대로 크기 · 3x3 격자 · 간단한 필터 → 256px JPEG로 올림 (원본은 보내지 않음)
+// 필터는 색 행렬 하나로 정해서, 미리보기(SVG feColorMatrix)와 저장(픽셀 계산)이 똑같이 보이게 함
+const CM_ID = [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0];
+const cmMul = (a, b) => { const r = []; for (let i = 0; i < 4; i++) for (let j = 0; j < 5; j++) { let v = j === 4 ? a[i * 5 + 4] : 0; for (let k = 0; k < 4; k++) v += a[i * 5 + k] * b[k * 5 + j]; r.push(v); } return r; };
+const cmOf = (...ms) => ms.reduce((acc, m) => cmMul(m, acc), CM_ID); // 왼쪽부터 차례로 적용
+const cmSat = s => [.213 + .787 * s, .715 - .715 * s, .072 - .072 * s, 0, 0, .213 - .213 * s, .715 + .285 * s, .072 - .072 * s, 0, 0, .213 - .213 * s, .715 - .715 * s, .072 + .928 * s, 0, 0, 0, 0, 0, 1, 0];
+const cmCon = c => [c, 0, 0, 0, .5 - .5 * c, 0, c, 0, 0, .5 - .5 * c, 0, 0, c, 0, .5 - .5 * c, 0, 0, 0, 1, 0];
+const cmBri = v => [v, 0, 0, 0, 0, 0, v, 0, 0, 0, 0, 0, v, 0, 0, 0, 0, 0, 1, 0];
+const cmAdd = (r, g, b) => [1, 0, 0, 0, r, 0, 1, 0, 0, g, 0, 0, 1, 0, b, 0, 0, 0, 1, 0];
+const cmSepia = a => { const s = [.393, .769, .189, .349, .686, .168, .272, .534, .131], r = [...CM_ID]; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) r[i * 5 + j] = (i === j ? 1 - a : 0) + a * s[i * 3 + j]; return r; };
+const PE_FILTERS = [
+  ['none', '원본', CM_ID],
+  ['vivid', '선명하게', cmOf(cmSat(1.35), cmCon(1.1))],
+  ['warm', '따뜻하게', cmOf(cmSepia(.18), cmSat(1.12), cmAdd(.04, .01, -.04))],
+  ['cool', '시원하게', cmOf(cmSat(.92), cmAdd(-.04, .01, .06), cmBri(1.03))],
+  ['bright', '밝게', cmOf(cmBri(1.12), cmCon(.95))],
+  ['mono', '흑백', cmOf(cmSat(0), cmCon(1.12))],
+  ['film', '필름', cmOf(cmSepia(.4), cmCon(.88), cmAdd(.04, .03, .02))],
+];
+$('#peDefs').innerHTML = PE_FILTERS.map(([k, , m]) => `<filter id="pf-${k}" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="${m.map(v => +v.toFixed(4)).join(' ')}"/></filter>`).join('');
+const pe = { img: null, url: '', w: 0, h: 0, z: 1, tx: 0, ty: 0, f: 'none', pts: new Map(), pinch: null };
+const peF = () => $('#peFrame').clientWidth || 300;
+const peBase = () => peF() / Math.min(pe.w, pe.h); // 틀을 꽉 채우는 배율
+function pePaint() {
+  const F = peF(), s = peBase(), bw = pe.w * s, bh = pe.h * s, mx = Math.max(0, (bw * pe.z - F) / 2), my = Math.max(0, (bh * pe.z - F) / 2);
+  pe.tx = Math.min(mx, Math.max(-mx, pe.tx)); pe.ty = Math.min(my, Math.max(-my, pe.ty)); // 틀 밖이 비지 않게
+  const im = $('#peImg'); im.style.width = bw + 'px'; im.style.height = bh + 'px';
+  im.style.transform = `translate(-50%,-50%) translate(${pe.tx}px,${pe.ty}px) scale(${pe.z})`;
+  $('#peZoom').value = pe.z;
+}
+function peSetFilter(k) {
+  pe.f = k; $('#pePic').style.filter = k === 'none' ? '' : `url(#pf-${k})`;
+  document.querySelectorAll('#peFilters [data-f]').forEach(b => b.setAttribute('aria-checked', b.dataset.f === k));
+}
+async function openPhotoEdit(file) {
+  const url = URL.createObjectURL(file), img = new Image();
+  img.src = url;
+  try { await img.decode(); } catch (e) { URL.revokeObjectURL(url); return toast('이 사진은 열 수 없어요. 다른 사진을 골라 주세요'); }
+  if (pe.url) URL.revokeObjectURL(pe.url);
+  Object.assign(pe, { img, url, w: img.naturalWidth, h: img.naturalHeight, z: 1, tx: 0, ty: 0 });
+  $('#peImg').src = url;
+  $('#peFilters').innerHTML = PE_FILTERS.map(([k, n]) => `<button type="button" role="radio" data-f="${k}" aria-checked="false"><span style="background-image:url('${url}');${k === 'none' ? '' : `filter:url(#pf-${k})`}"></span>${n}</button>`).join('');
+  if ($('#avatarSheet').open) $('#avatarSheet').close();
+  $('#photoEdit').showModal(); peSetFilter('none'); pePaint();
+}
+const peZoomTo = z => { pe.z = Math.min(4, Math.max(1, z)); pePaint(); };
+$('#peZoom').addEventListener('input', e => peZoomTo(+e.target.value));
+$('#peFilters').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) peSetFilter(b.dataset.f); });
+$('#peFrame').addEventListener('pointerdown', e => {
+  e.preventDefault(); $('#peFrame').setPointerCapture?.(e.pointerId); pe.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  $('#peFrame').classList.add('drag'); pe.pinch = null;
+});
+$('#peFrame').addEventListener('pointermove', e => {
+  const old = pe.pts.get(e.pointerId); if (!old) return;
+  const now = { x: e.clientX, y: e.clientY };
+  if (pe.pts.size >= 2) { // 두 손가락: 벌리면 커지고 모으면 작아짐, 가운데를 따라 옮겨짐
+    pe.pts.set(e.pointerId, now); const [a, b] = [...pe.pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y), m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    if (!pe.pinch) pe.pinch = { d: d || 1, z: pe.z, m };
+    else { pe.tx += m.x - pe.pinch.m.x; pe.ty += m.y - pe.pinch.m.y; pe.pinch.m = m; peZoomTo(pe.pinch.z * d / pe.pinch.d); }
+    return;
+  }
+  pe.tx += now.x - old.x; pe.ty += now.y - old.y; pe.pts.set(e.pointerId, now); pePaint();
+});
+const peUp = e => { pe.pts.delete(e.pointerId); pe.pinch = null; if (!pe.pts.size) $('#peFrame').classList.remove('drag'); };
+$('#peFrame').addEventListener('pointerup', peUp); $('#peFrame').addEventListener('pointercancel', peUp);
+$('#peFrame').addEventListener('wheel', e => { e.preventDefault(); peZoomTo(pe.z * Math.exp(-e.deltaY * .002)); }, { passive: false });
+$('#peFrame').addEventListener('keydown', e => {
+  const d = { ArrowLeft: [10, 0], ArrowRight: [-10, 0], ArrowUp: [0, 10], ArrowDown: [0, -10] }[e.key];
+  if (d) { e.preventDefault(); pe.tx += d[0]; pe.ty += d[1]; pePaint(); }
+  else if (e.key === '+' || e.key === '=') peZoomTo(pe.z + .1); else if (e.key === '-') peZoomTo(pe.z - .1);
+});
+$('#peCancel').addEventListener('click', () => $('#photoEdit').close());
+$('#photoEdit').addEventListener('close', () => { pe.pts.clear(); $('#peFrame').classList.remove('drag'); });
+// 틀에 보이는 그대로 256px에 그리고, 미리보기와 같은 색 행렬을 픽셀에 적용
+function peExport() {
+  const N = 256, k = N / peF(), s = peBase(), c = document.createElement('canvas'); c.width = c.height = N;
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, N, N);
+  x.translate(N / 2 + pe.tx * k, N / 2 + pe.ty * k); x.scale(pe.z * k, pe.z * k);
+  x.imageSmoothingQuality = 'high'; x.drawImage(pe.img, -pe.w * s / 2, -pe.h * s / 2, pe.w * s, pe.h * s);
+  const m = (PE_FILTERS.find(f => f[0] === pe.f) || PE_FILTERS[0])[2];
+  if (m !== CM_ID) {
+    x.setTransform(1, 0, 0, 1, 0, 0); const d = x.getImageData(0, 0, N, N), p = d.data;
+    for (let i = 0; i < p.length; i += 4) { const r = p[i], g = p[i + 1], b = p[i + 2];
+      p[i] = m[0] * r + m[1] * g + m[2] * b + m[4] * 255; p[i + 1] = m[5] * r + m[6] * g + m[7] * b + m[9] * 255; p[i + 2] = m[10] * r + m[11] * g + m[12] * b + m[14] * 255; }
+    x.putImageData(d, 0, 0);
+  }
   return c.toDataURL('image/jpeg', .85);
 }
-$('#avatarFile').addEventListener('change', async e => {
-  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  const btn = $('#avatarAlbum'); btn.disabled = true;
+$('#avatarFile').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) openPhotoEdit(f); });
+$('#peSave').addEventListener('click', async () => {
+  const btn = $('#peSave'); btn.disabled = true;
   try {
-    const r = await api({ action: 'setPhoto', photo: await squarePhoto(f) });
+    const r = await api({ action: 'setPhoto', photo: peExport() });
     if (!r.ok || !r.social) throw new Error(r.error || '안 됐어요');
-    me.social = { ...r.social, dmUnread: social().dmUnread }; store.set('me', me); renderSocial(); $('#avatarSheet').close(); toast('프로필 사진을 바꿨어요');
+    me.social = { ...r.social, dmUnread: social().dmUnread }; store.set('me', me); renderSocial(); paintMenuAvatar(); $('#photoEdit').close(); toast('프로필 사진을 바꿨어요');
   } catch (err) { toast('사진을 올리지 못했어요 · ' + String(err.message).replace(/^입력값 오류: /, '')); }
   finally { btn.disabled = false; }
 });
