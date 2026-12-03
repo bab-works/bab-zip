@@ -135,7 +135,7 @@ try {
     (await call({ action: "promoteSnapshot" }, bridge)).active,
     true,
   );
-  for (const f of ["migrations/0003_sms.sql", "migrations/0004_sessions.sql", "migrations/0005_ledger.sql", "migrations/0006_email.sql", "migrations/0007_diary.sql", "migrations/0008_dm.sql"]) for (const stmt of (await readFile(new URL(f, root), "utf8")).replace(/^--.*$/gm, "").split(";").filter((s) => s.trim())) await db.prepare(stmt).run();
+  for (const f of ["migrations/0003_sms.sql", "migrations/0004_sessions.sql", "migrations/0005_ledger.sql", "migrations/0006_email.sql", "migrations/0007_diary.sql", "migrations/0008_dm.sql", "migrations/0009_photos.sql"]) for (const stmt of (await readFile(new URL(f, root), "utf8")).replace(/^--.*$/gm, "").split(";").filter((s) => s.trim())) await db.prepare(stmt).run();
   const invite = (name) => call({ action: "invite", name }, bridge);
   const a = await invite("가"),
     b = await invite("나"),
@@ -334,6 +334,27 @@ try {
   assert.equal((await call({ what: "me" }, b.tok)).social.dmUnread, 0, "opening the chat marks it read");
   assert.equal((await call({ what: "dm", name: "나", after: sent.id }, a.tok)).messages.length, 1, "after= returns only newer");
   assert.equal((await request({ what: "dm", name: "나" }, outsider.tok)).ok, false);
+  // 프로필 그림: 기본(인물) → 하트 아이콘 그림 → 사진. 사진은 친구에게만 알려 주는 주소로
+  assert.equal((await call({ what: "me" }, a.tok)).social.house.icon ?? "", "", "default avatar is the person icon");
+  await call({ action: "setHouse", icon: "i:c3", intro: "안녕" }, a.tok);
+  assert.equal((await call({ what: "me" }, b.tok)).social.friends.find((f) => f.name === "가").icon, "i:c3");
+  await call({ action: "setHouse", icon: "<script>", intro: "" }, a.tok);
+  assert.equal((await call({ what: "me" }, a.tok)).social.house.icon, "", "unknown avatar values fall back to the default");
+  const jpeg = "data:image/jpeg;base64," + Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]).toString("base64");
+  assert.equal((await request({ action: "setPhoto", photo: "data:text/html;base64,PGI+" }, a.tok)).ok, false, "only images");
+  assert.equal((await request({ action: "setPhoto", photo: "data:image/png;base64,PGI+" }, a.tok)).ok, false, "bytes must really be an image");
+  const up = (await call({ action: "setPhoto", photo: jpeg }, a.tok)).social.house;
+  assert.equal(up.icon, "photo"); assert.match(up.photo, /^[A-Za-z0-9_-]{24}$/);
+  const seen = (await call({ what: "me" }, b.tok)).social.friends.find((f) => f.name === "가");
+  assert.deepEqual([seen.icon, seen.photo], ["photo", up.photo], "friends get the photo address");
+  assert.equal((await call({ what: "me" }, outsider.tok)).social.friends.some((f) => f.photo === up.photo), false, "strangers do not");
+  const pic = await mf.dispatchFetch("http://localhost/p/" + up.photo);
+  assert.equal(pic.headers.get("content-type"), "image/jpeg"); assert.deepEqual([...new Uint8Array(await pic.arrayBuffer())].slice(0, 3), [0xff, 0xd8, 0xff]);
+  assert.equal((await mf.dispatchFetch("http://localhost/p/" + "x".repeat(24))).status, 404);
+  const again = (await call({ action: "setPhoto", photo: jpeg }, a.tok)).social.house.photo;
+  assert.notEqual(again, up.photo, "a new upload gets a new address"); assert.equal((await mf.dispatchFetch("http://localhost/p/" + up.photo)).status, 404, "old address stops working");
+  const gone = (await call({ action: "setPhoto", photo: "" }, a.tok)).social.house;
+  assert.deepEqual([gone.icon, gone.photo], ["", ""], "removing the photo goes back to the default");
   // 대화 읽기도 횟수 제한: 1분에 40번 넘으면 잠깐 막힘 (다른 사람은 그대로)
   let blocked = null;
   for (let k = 0; k < 45 && !blocked; k++) { const r = await request({ what: "dm", name: "가" }, b.tok); if (!r.ok) blocked = r; }
@@ -358,8 +379,8 @@ try {
       ?.shared,
     "테스트주인",
   );
-  await call({ action: "setHouse", icon: "book", intro: "가짜 소개" }, b.tok);
-  assert.equal((await call({ what: "me" }, b.tok)).social.house.icon, "book");
+  await call({ action: "setHouse", icon: "i:c1", intro: "가짜 소개" }, b.tok);
+  assert.equal((await call({ what: "me" }, b.tok)).social.house.icon, "i:c1");
   await call({ action: "setName", name: "라" }, outsider.tok);
   assert.match((await call(login("라", first))).token, /^sf\./);
   await call(

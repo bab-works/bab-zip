@@ -14,6 +14,8 @@ http.createServer((q, r) => { const f = path.join(__dirname, '..', q.url.split('
       if (o.action === 'friendAccept') social = { ...social, incoming: [], friends: [...social.friends, { name: o.name, icon: '', intro: '' }] };
       if (o.action === 'friendRequest') social = { ...social, outgoing: [o.name] };
       if (o.action === 'friendRemove') social = { ...social, friends: social.friends.filter(f => f.name !== o.name), outgoing: social.outgoing.filter(n => n !== o.name) };
+      if (o.action === 'setHouse') social = { ...social, house: { ...social.house, icon: o.icon, intro: o.intro } };
+      if (o.action === 'setPhoto') social = { ...social, house: { ...social.house, icon: 'photo', photo: 'P'.repeat(24) } };
       if (o.action === 'dmSend') { const m = { id: dms.length + 1, mine: true, text: o.text, at: Math.floor(Date.now() / 1000), seen: false }; dms.push(m); return rt.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, wrote: true, message: m }) }); }
       body = { ok: true, wrote: true, social };
     } else body = /what=feed/.test(u) ? { ok: true, feed: [{ name: '서현', icon: 'c3', list: 'book', item: { id: 'b1', title: '페스트', author: '카뮈', stars: '😍', review: '명작', date: '2026-12-01' } }, { name: '서현', icon: 'c3', list: 'movie', item: { id: 'm1', title: '파묘', rating: '🙂', image: 'https://example.invalid/x.jpg' } }] }
@@ -29,7 +31,7 @@ http.createServer((q, r) => { const f = path.join(__dirname, '..', q.url.split('
   await p.goto('http://localhost:8796/'); await p.waitForTimeout(900);
   // 0) 헤더: 설정 단추 대신 친구 바로가기 + 숫자(안 읽은 메시지 2 + 받은 신청 1)
   assert.equal(await p.locator('#openSettings').count(), 0); assert.equal(await p.textContent('#frGoBadge'), '3');
-  assert.match(await p.getAttribute('#frGo', 'aria-label'), /안 읽은 메시지 2개 · 받은 친구 신청 1개/); assert.equal(await p.getAttribute('#frGo', 'aria-current'), 'page');
+  assert.match(await p.getAttribute('#frGo', 'aria-label'), /안 읽은 메시지 2개 · 받은 친구 신청 1개/); assert.equal(await p.getAttribute('#frGo', 'aria-expanded'), 'true');
   // 1) 친구 탭은 피드부터: 하단바 4칸, 받은 신청·안 읽은 메시지 숫자
   assert.equal(await p.textContent('#appTitle'), '피드'); assert.equal(await p.isVisible('#frNav'), true); assert.equal(await p.isVisible('nav[aria-label="화면 이동"]'), false);
   assert.deepEqual(await p.$$eval('#frNav [data-frtab]', b => b.map(x => x.textContent.trim())), ['피드', '2DM', '1검색', '홈']);
@@ -121,6 +123,19 @@ http.createServer((q, r) => { const f = path.join(__dirname, '..', q.url.split('
   await p.click('#frNav [data-frtab=home]'); await p.waitForTimeout(400); assert.equal(await p.textContent('#appTitle'), '민지');
   assert.match(await p.textContent('#myHouse'), /공개 기록[\s\S]*친구[\s\S]*민지[\s\S]*한 줄 소개를 써 보세요/);
   await p.screenshot({ path: require('os').tmpdir() + '/home.png' });
+  // 프로필 그림: 기본은 인물 모양 → 하트 아이콘 그림 고르기 → 앨범 사진 올리기
+  assert.equal(await p.locator('#myHouse .h-av.person').count(), 1, 'default avatar is the person icon');
+  await p.click('#avatarEdit'); await p.waitForSelector('#avatarSheet[open]');
+  assert.equal(await p.getAttribute('#avatarList [data-av=""]', 'aria-checked'), 'true'); assert.ok(await p.locator('#avatarList [data-av^="i:"]').count() >= 8, 'every app icon picture is a choice');
+  await p.screenshot({ path: require('os').tmpdir() + '/avatar-sheet.png' });
+  await p.click('#avatarList [data-av="i:c3"]'); await p.waitForSelector('#avatarSheet', { state: 'hidden' }); await p.waitForTimeout(300);
+  assert.equal(posts.filter(o => o.action === 'setHouse').at(-1).icon, 'i:c3'); assert.match(await p.$eval('#myHouse .h-av', e => e.style.backgroundImage), /icon-c3/);
+  await p.route('https://bab-zip-friends.tjdghks1119.workers.dev/p/**', rt => rt.fulfill({ contentType: 'image/png', body: fs.readFileSync(path.join(__dirname, '..', 'icon-192.png')) }));
+  await p.click('#avatarEdit'); await p.waitForSelector('#avatarSheet[open]');
+  await p.setInputFiles('#avatarFile', path.join(__dirname, '..', 'icon-192.png')); await p.waitForSelector('#avatarSheet', { state: 'hidden' });
+  const ph = posts.filter(o => o.action === 'setPhoto').at(-1); assert.match(ph.photo, /^data:image\/jpeg;base64,/); assert.ok(ph.photo.length < 60000, 'sent small (256px)');
+  assert.match(await p.$eval('#myHouse .h-av', e => e.style.backgroundImage), /workers\.dev\/p\/P{24}/, 'shows the uploaded photo');
+  await p.screenshot({ path: require('os').tmpdir() + '/home-photo.png' });
   // 6) 방탈출: 친구 평가가 내 줄에 함께 / 친구 기록 → 내 평가 남기기 → 한 줄로 합쳐짐 + 공개 켜기
   await p.evaluate(() => setSection('escape')); await p.waitForTimeout(500);
   assert.match(await p.getAttribute('#fab', 'aria-label'), /^방탈출.* 추가$/, 'the ＋ button says what it adds here'); assert.match(await p.getAttribute('#lFlow', 'aria-label'), /^방탈출.* 표지 넘겨보기$/);
@@ -175,4 +190,12 @@ http.createServer((q, r) => { const f = path.join(__dirname, '..', q.url.split('
   assert.match(await p.textContent('#toast'), /옮겼어요/); await p.evaluate(() => undoable?.go()); await p.waitForTimeout(600);
   const mv = posts.filter(o => o.action === 'bulk').slice(-2); assert.deepEqual([mv[0].ops.map(o => o.list + ':' + o.item.title), mv[1].ops.map(o => o.action + ':' + o.id)], [['buy:데미안', 'buy:변신'], ['listDelete:k1', 'listDelete:k2']]);
   assert.deepEqual(leaked, [], 'sheet reads keep the pass out of the address');
+  // 친구는 왼쪽 메뉴에 없고, 오른쪽 위 단추로 펼쳤다 접으면 보던 화면(목록 탭)으로 돌아감
+  await p.click('#menuBtn'); await p.waitForTimeout(300); assert.equal(await p.locator('#menuList [data-sec=friends]').count(), 0); await p.keyboard.press('Escape'); await p.waitForTimeout(400);
+  await p.evaluate(() => setSection('escape')); await p.waitForTimeout(300); await p.click('#lNav [data-list=escapeWant]'); await p.waitForTimeout(200);
+  await p.click('#frGo'); await p.waitForTimeout(400); assert.equal(await p.isVisible('#v-friends'), true); assert.equal(await p.getAttribute('#frGo', 'aria-expanded'), 'true');
+  assert.match(await p.getAttribute('#frGo', 'aria-label'), /^친구 닫기/);
+  await p.click('#frGo'); await p.waitForTimeout(500);
+  assert.equal(await p.textContent('#appTitle'), '방탈출'); assert.equal(await p.getAttribute('#lNav [data-list=escapeWant]', 'aria-current'), 'page', 'back to the same list tab');
+  assert.equal(await p.isVisible('#v-friends'), false); assert.equal(await p.getAttribute('#frGo', 'aria-expanded'), 'false');
   console.log('SOCIAL OK'); await b.close(); process.exit(0); });

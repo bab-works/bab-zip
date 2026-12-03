@@ -1035,7 +1035,7 @@ function installProjectionTriggers_() {
   if(!names.includes('editedFriendProjection_')) ScriptApp.newTrigger('editedFriendProjection_').forSpreadsheet(ss_()).onEdit().create();
   if(!names.includes('repairFriendProjection_')) ScriptApp.newTrigger('repairFriendProjection_').timeBased().everyHours(1).create();
 }
-const friendActions_=['invite','uninvite','setName','setPassword','setEmail','setHouse','setPub','report','friendRequest','friendAccept','friendRemove','listSave','listDelete','bulk','habitAdd','habitCheck','habitDelete','dmSend'];
+const friendActions_=['invite','uninvite','setName','setPassword','setEmail','setHouse','setPub','report','friendRequest','friendAccept','friendRemove','listSave','listDelete','bulk','habitAdd','habitCheck','habitDelete','dmSend','setPhoto'];
 function bridgeWrite_(b, owner) {
   if(b.what || !friendActions_.includes(b.action)) return {ok:false,error:'입력값 오류: 허용되지 않은 동작'};
   if(!owner) return workerCall_(b,false);

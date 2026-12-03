@@ -56,10 +56,13 @@ async function newSession(env, person, now) {
   ]);
   return token;
 }
-const friendsQuery = `SELECT a.id,a.name,coalesce(h.icon,'') icon,coalesce(h.intro,'') intro
- FROM accounts a LEFT JOIN houses h ON h.person=a.id
+const friendsQuery = `SELECT a.id,a.name,coalesce(h.icon,'') icon,coalesce(h.intro,'') intro,coalesce(ph.key,'') photo
+ FROM accounts a LEFT JOIN houses h ON h.person=a.id LEFT JOIN photos ph ON ph.person=a.id
  WHERE a.id<>?1 AND (a.id='owner' OR ?1='owner' OR EXISTS
  (SELECT 1 FROM relations r WHERE r.accepted AND ((r.sender=?1 AND r.recipient=a.id) OR (r.recipient=?1 AND r.sender=a.id))))`;
+
+// 프로필 그림 고르기: '' = 기본 인물, 'i:아이콘' = 하트 아이콘 그림, 'photo' = 올린 사진
+const avatarChoice = (v) => { v = String(v || ""); return v === "photo" || /^i:[a-z0-9]{1,8}$/.test(v) ? v : ""; };
 
 // TMDB 장르 번호 → 앱 장르 (영화·시리즈 공통, 앱 MOVIE_GENRES와 같은 이름). 맨 앞 장르 하나만
 const TMDB_GENRE = { 28: "액션", 12: "모험", 16: "애니메이션", 35: "코미디", 80: "범죄", 99: "다큐멘터리", 18: "드라마", 10751: "가족", 14: "판타지", 36: "역사",
@@ -648,12 +651,12 @@ async function dispatch(env, b, authorization, ip = "") {
       id,
     );
     return {
-      friends: friends.map(({ name, icon, intro }) => ({ name, icon, intro })),
+      friends: friends.map(({ name, icon, intro, photo }) => ({ name, icon, intro, photo })),
       incoming: pending.filter((r) => r.recipient === id).map((r) => r.name),
       outgoing: pending.filter((r) => r.sender === id).map((r) => r.name),
       house:
         (await sql(
-          "SELECT icon,intro FROM houses WHERE person=?",
+          "SELECT h.icon,h.intro,coalesce(ph.key,'') photo FROM houses h LEFT JOIN photos ph ON ph.person=h.person WHERE h.person=?",
           id,
         ).first()) || {},
       ownerName:
@@ -666,10 +669,10 @@ async function dispatch(env, b, authorization, ip = "") {
   if (!action && b.what === "feed") {
     const out = [];
     for (const r of await rows(
-      `SELECT f.name,f.icon,r.list,r.item FROM records r JOIN publications p USING(person,list,id) JOIN (${friendsQuery}) f ON f.id=r.person
+      `SELECT f.name,f.icon,f.photo,r.list,r.item FROM records r JOIN publications p USING(person,list,id) JOIN (${friendsQuery}) f ON f.id=r.person
       ORDER BY coalesce(json_extract(r.item,'$.date'),'') DESC, r.updated DESC LIMIT 80`, id)) {
       const { with: companions, cost, quotes, ...item } = JSON.parse(r.item);
-      out.push({ name: r.name, icon: r.icon, list: r.list, item });
+      out.push({ name: r.name, icon: r.icon, photo: r.photo, list: r.list, item });
     }
     return { feed: out };
   }
@@ -691,13 +694,13 @@ async function dispatch(env, b, authorization, ip = "") {
       const msgs = await rows(`SELECT id,sender,text,created,seen FROM dms WHERE ((sender=?1 AND recipient=?2) OR (sender=?2 AND recipient=?1))
         AND id>?3 ORDER BY id DESC LIMIT 100`, id, pal.id, Number(b.after) || 0);
       await sql("UPDATE dms SET seen=1 WHERE sender=? AND recipient=? AND NOT seen", pal.id, id).run();
-      return { name: pal.name, icon: pal.icon, messages: msgs.reverse().map((m) => ({ id: m.id, mine: m.sender === id, text: m.text, at: m.created, seen: !!m.seen })) };
+      return { name: pal.name, icon: pal.icon, photo: pal.photo, messages: msgs.reverse().map((m) => ({ id: m.id, mine: m.sender === id, text: m.text, at: m.created, seen: !!m.seen })) };
     }
     const last = await rows(`SELECT CASE WHEN sender=?1 THEN recipient ELSE sender END pal, text, created, sender=?1 mine,
       (SELECT count(*) FROM dms u WHERE u.sender=CASE WHEN d.sender=?1 THEN d.recipient ELSE d.sender END AND u.recipient=?1 AND NOT u.seen) unread
       FROM dms d WHERE id IN (SELECT max(id) FROM dms WHERE sender=?1 OR recipient=?1 GROUP BY min(sender,recipient), max(sender,recipient))`, id);
     const byId = new Map(last.map((x) => [x.pal, x]));
-    return { threads: friends.map((f) => ({ name: f.name, icon: f.icon, last: byId.get(f.id) ? { text: byId.get(f.id).text, at: byId.get(f.id).created, mine: !!byId.get(f.id).mine } : null, unread: byId.get(f.id)?.unread || 0 }))
+    return { threads: friends.map((f) => ({ name: f.name, icon: f.icon, photo: f.photo, last: byId.get(f.id) ? { text: byId.get(f.id).text, at: byId.get(f.id).created, mine: !!byId.get(f.id).mine } : null, unread: byId.get(f.id)?.unread || 0 }))
       .sort((a, b) => (b.last?.at || 0) - (a.last?.at || 0)) };
   }
   if (["ownerOverlay", "projectionContext"].includes(b.what)) {
@@ -800,6 +803,7 @@ async function dispatch(env, b, authorization, ip = "") {
         house: {
           name: target.name,
           icon: target.icon,
+          photo: target.photo || "",
           intro: target.intro,
           items,
         },
@@ -976,11 +980,26 @@ async function dispatch(env, b, authorization, ip = "") {
     await sql(
       "INSERT OR REPLACE INTO houses VALUES(?,?,?)",
       id,
-      clip(b.icon, 100)
-        .replace(/[^a-z0-9]/g, "")
-        .slice(0, 8),
+      avatarChoice(b.icon),
       clip(b.intro, 60),
     ).run();
+  } else if (action === "setPhoto") {
+    // 프로필 사진: 앱이 256px 정사각형 JPEG로 줄여 data URL로 보냄. 빈 값이면 지움
+    const photo = String(b.photo || "");
+    if (!photo) {
+      await sql("DELETE FROM photos WHERE person=?", id).run();
+      await sql("UPDATE houses SET icon='' WHERE person=? AND icon='photo'", id).run();
+    } else {
+      check(!(await overLimit(env, "photo:" + id, 20, 3600, now)), "잠시 후 다시 해 주세요");
+      const m = photo.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+      check(m && m[2].length <= 400000, "사진은 300KB 이하의 JPEG·PNG·WebP만 올릴 수 있어요");
+      const bytes = Uint8Array.from(atob(m[2]), (c) => c.charCodeAt(0)), hex = [...bytes.slice(0, 4)].map((x) => x.toString(16).padStart(2, "0")).join("");
+      check(/^ffd8ff|^89504e47|^52494646/.test(hex), "사진 파일이 아니에요");
+      const key = b64u(crypto.getRandomValues(new Uint8Array(18)));
+      await sql("INSERT OR REPLACE INTO photos(person,key,type,data,updated) VALUES(?,?,?,?,?)", id, key, m[1], bytes, now).run();
+      await sql("INSERT INTO houses(person,icon,intro) VALUES(?,'photo','') ON CONFLICT(person) DO UPDATE SET icon='photo'", id).run();
+    }
+    return { ...wrote, social: await social() };
   } else if (action === "report") {
     const msg = clip(String(b.text || "").trim(), 1000);
     check(msg);
@@ -1108,6 +1127,12 @@ export default {
       if (url.pathname === "/health") {
         await env.DB.prepare("SELECT id FROM accounts LIMIT 1").first();
         return Response.json({ ok: true }, { headers });
+      }
+      const pic = request.method === "GET" && url.pathname.match(/^\/p\/([A-Za-z0-9_-]{24})$/);
+      if (pic) { // 프로필 사진: 주소(key)를 아는 친구만. 올릴 때마다 key가 바뀌어 오래 저장해도 됨
+        const r = await env.DB.prepare("SELECT type,data FROM photos WHERE key=?").bind(pic[1]).first();
+        if (!r) return new Response("", { status: 404, headers: { "Cache-Control": "no-store" } });
+        return new Response(new Uint8Array(r.data), { headers: { "Content-Type": r.type, "Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'", "Cross-Origin-Resource-Policy": "cross-origin" } });
       }
       if (url.pathname === "/hook/sms" && request.method === "POST")
         return Response.json({ ok: true, ...(await smsHook(env, request)) }, { headers });
