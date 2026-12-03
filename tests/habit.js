@@ -57,7 +57,7 @@ http.createServer((q, r) => { const f = path.join(ROOT, q.url.split('?')[0] === 
   await p.waitForTimeout(100); assert.ok(await p.$eval('.heat-wrap', w => w.scrollLeft > 0 && w.scrollLeft + w.clientWidth >= w.scrollWidth - 2), 'opens on this week');
   await p.click('#hdGrid i:last-child'); assert.match(await p.textContent('#toast'), new RegExp(`${+iso(0).slice(5, 7)}월 ${+iso(0).slice(8)}일`));
   await p.click('#hdClose'); await p.waitForTimeout(300);
-  assert.equal(await p.locator('#fab').isHidden(), true); assert.equal(await p.locator('nav:not(#lNav)').isHidden(), true);
+  assert.equal(await p.locator('#fab').isHidden(), true); assert.equal(await p.locator('nav:not(#lNav):not(#frNav)').isHidden(), true);
   await p.click('#menuBtn'); await p.click('#menuList [data-sec=money]'); await p.waitForTimeout(300);
   assert.equal(await p.locator('#v-habit').isHidden(), true); assert.equal(await p.locator('#v-home').isVisible(), true);
   await p.click('#menuBtn'); await p.click('#menuList [data-sec=book]'); await p.waitForTimeout(300);
