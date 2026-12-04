@@ -815,12 +815,24 @@ function habits_() {
 function habitCheck_(habitId, stamp, done) {
   if (!/^[0-9a-f]{24}$/.test(String(habitId)) || !/^\d{8}$/.test(String(stamp))) throw new Error('입력값 오류');
   stamp = Number(stamp);
-  const list = (tt_('/habitCheckins/query', { habitIds: [habitId], afterStamp: stamp - 1 }).checkins || {})[habitId] || [];
-  const cur = list.find(c => ckStamp_(c) === stamp);
-  if (!done) { if (cur) tt_('/habitCheckins/batch', { add: [], update: [], delete: [cur.id] }); return; }
+  const find = () => ((tt_('/habitCheckins/query', { habitIds: [habitId], afterStamp: stamp - 1 }).checkins || {})[habitId] || []).find(c => ckStamp_(c) === stamp);
+  const is5xx = e => /응답 오류 5/.test(e.message);
+  let cur = find();
+  if (!done) {
+    if (!cur || cur.status !== 2) return; // 이미 안 한 상태
+    // 틱틱이 지우기(delete)에 가끔 500(unknown_exception)을 줌 → 실제로 지워졌는지 다시 보고, 남아 있으면 틱틱 앱처럼 「안 함(status 0)」으로 바꿔 둠
+    try { tt_('/habitCheckins/batch', { add: [], update: [], delete: [cur.id] }); return; } catch (e) { if (!is5xx(e)) throw e; }
+    cur = find();
+    if (!cur || cur.status !== 2) return;
+    return habitSend_(cur, { id: cur.id, habitId, checkinStamp: stamp, value: 0, goal: cur.goal || 1, status: 0 }, () => { const c = find(); return !c || c.status !== 2; });
+  }
   if (cur && cur.status === 2) return;
-  // 틱틱 내부 API가 받는 시간 형식이 바뀌어 500이 나는 경우가 있어, 형식을 바꿔 가며 한 번씩 시도 (성공한 형식은 기억)
-  const d = new Date(), id = cur ? cur.id : oid_();
+  habitSend_(cur, { id: cur ? cur.id : oid_(), habitId, checkinStamp: stamp, value: 1, goal: 1, status: 2 }, () => { const c = find(); return c && c.status === 2; });
+}
+// 틱틱 내부 API가 받는 시간 형식이 바뀌어 500이 나는 경우가 있어, 형식을 바꿔 가며 한 번씩 시도 (성공한 형식은 기억)
+// 500이어도 실제로는 반영됐을 수 있어서, 다 실패하면 마지막으로 한 번 다시 확인(applied)
+function habitSend_(cur, base, applied) {
+  const d = new Date();
   const forms = [
     () => { const t = Utilities.formatDate(d, 'UTC', "yyyy-MM-dd'T'HH:mm:ss.000+0000"); return { checkinTime: t, opTime: t }; },
     () => { const t = Utilities.formatDate(d, 'UTC', "yyyy-MM-dd'T'HH:mm:ss+0000"); return { checkinTime: t, opTime: t }; },
@@ -829,13 +841,14 @@ function habitCheck_(habitId, stamp, done) {
   const p = props_(), first = Number(p.getProperty('TT_FORM') || 0);
   let err;
   for (const k of [first, 0, 1, 2].filter((x, i, a) => a.indexOf(x) === i)) {
-    const c = Object.assign({ id, habitId, checkinStamp: stamp, value: 1, goal: 1, status: 2 }, forms[k]());
+    const c = Object.assign({}, base, forms[k]());
     try {
       tt_('/habitCheckins/batch', cur ? { add: [], update: [c], delete: [] } : { add: [c], update: [], delete: [] });
       if (k !== first) p.setProperty('TT_FORM', String(k));
       return;
     } catch (e) { err = e; if (!/응답 오류 5/.test(e.message)) throw e; }
   }
+  if (applied()) return;
   throw err;
 }
 

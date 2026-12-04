@@ -12,6 +12,8 @@ const UrlFetchApp = { fetch(url, o) {
   if (path === '/habitCheckins/query') { const b = JSON.parse(o.payload); const m = {}; b.habitIds.forEach(h => m[h] = checkins.filter(c => c.habitId === h && c.checkinStamp > b.afterStamp)); return resp(200, { checkins: m }); }
   if (path === '/habitCheckins/batch') { const b = JSON.parse(o.payload);
     const a = b.add[0] || b.update[0];
+    if (b.delete.length && batchMode === 'del500') return { getResponseCode: () => 500, getContentText: () => '{"errorCode":"unknown_exception"}' };
+    if (b.delete.length && batchMode === 'del500done') { checkins = checkins.filter(c => !b.delete.includes(c.id)); return { getResponseCode: () => 500, getContentText: () => '{}' }; }
     if (batchMode === 'all500' || (batchMode === 'noMillis' && a && /\.000/.test(a.checkinTime))) return { getResponseCode: () => 500, getContentText: () => '{"errorCode":"unknown"}' }; checkins = checkins.filter(c => !b.delete.includes(c.id)).concat(b.add); b.update.forEach(u => { checkins = checkins.map(c => c.id === u.id ? u : c); }); return resp(200, { id2etag: {} }); }
   return resp(404, {});
 } };
@@ -52,4 +54,15 @@ assert.ok(checkins.some(c => c.checkinStamp === 20261120 && /T\d\d:\d\d:\d\d\+00
 // 계속 500이면 실패를 알리되, 앱 대기열을 막지 않게 retry:false + 틱틱이 보낸 내용 포함
 batchMode = 'all500';
 r = post({ action: 'habitCheck', habitId: A, stamp: 20261121, done: true }); assert.ok(!r.ok && r.retry === false && /500 \{"errorCode":"unknown"\}/.test(r.error), JSON.stringify(r));
+// 해제(delete)에 틱틱이 500을 주면: 남아 있으면 「안 함(status 0)」으로 바꿔 성공 처리
+batchMode = 'del500'; checkins.push({ id: 'c9', habitId: A, checkinStamp: 20261122, status: 2, value: 1, goal: 1 });
+r = post({ action: 'habitCheck', habitId: A, stamp: 20261122, done: false }); assert.ok(r.ok, JSON.stringify(r));
+const c9 = checkins.find(c => c.id === 'c9'); assert.ok(c9 && c9.status === 0 && c9.value === 0, JSON.stringify(c9));
+assert.ok(!get({ what: 'habits', fresh: 1 }).habits[0].done.includes(20261122), 'unchecked in list');
+// 500인데 실제로는 지워졌으면 그대로 성공
+batchMode = 'del500done'; checkins.push({ id: 'c10', habitId: A, checkinStamp: 20261123, status: 2 });
+r = post({ action: 'habitCheck', habitId: A, stamp: 20261123, done: false }); assert.ok(r.ok && !checkins.some(c => c.id === 'c10'), JSON.stringify(r));
+// 이미 해제된 날(status 0)은 다시 보내지 않음
+const n = calls.length; batchMode = 'all500';
+assert.ok(post({ action: 'habitCheck', habitId: A, stamp: 20261122, done: false }).ok); assert.ok(!calls.slice(n).some(c => c[0] === '/habitCheckins/batch'));
 console.log('COOKIE TOKEN OK');
