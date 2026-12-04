@@ -1,5 +1,5 @@
 const $ = s => document.querySelector(s);
-const APP_VERSION = 'gagyebu-v126'; // sw.js의 CACHE와 같아야 함 (tests/version.js가 확인)
+const APP_VERSION = 'gagyebu-v127'; // sw.js의 CACHE와 같아야 함 (tests/version.js가 확인)
 // 터치로 연 창의 자동 포커스와 키보드로 이동한 위치를 구분한다.
 document.addEventListener('pointerdown', () => {
   document.documentElement.classList.add('pointer-focus');
@@ -2083,11 +2083,42 @@ $('#hdClose').addEventListener('click', () => $('#hDetail').close());
 // ── 「오늘」 대시보드 (게스트의 첫 화면): 인사 → 오늘 습관 고리 → 읽는 책 → 최근 기록 → 함께한 기록 → 위시리스트 ──
 // 참고: Apple 피트니스 요약(고리), 토스 홈(카드 묶음), Daylio·Streaks(연속 기록), 인스타 친구 피드(함께한 기록), Notion 홈(최근 항목)
 const RECENT_KEYS = [['escape', 'theme', '🔐'], ['board', 'name', '🎲'], ['movie', 'title', '🎬'], ['play', 'title', '🎭'], ['book', 'title', '📚']];
+// 오늘 화면 인사: 시간대마다 말을 바꿔 줌 (같은 날·같은 시간대엔 같은 말이라 다시 그려도 안 바뀜)
+const GREET = [ // 아침 · 점심 · 오후 · 저녁 · 밤 · 늦은 밤(0~5시)
+  ['좋은 아침이에요', '오늘도 상쾌하게 시작해요', '잘 잤어요? 좋은 아침이에요'],
+  ['점심식사는 하셨어요?', '점심 맛있게 드세요', '오전 잘 보냈어요?'],
+  ['좋은 오후예요', '오후도 힘내요', '커피 한잔 어때요?'],
+  ['저녁은 맛있게 드셨어요?', '오늘 하루 어땠어요?', '퇴근길 수고했어요'],
+  ['오늘 하루 수고 많았어요', '편안한 밤 보내요', '오늘도 고생했어요'],
+  ['늦은 시간에 오셨네요!', '아직 안 잤어요? 푹 쉬어요', '늦은 밤이에요, 내일을 위해 쉬어요'],
+];
+function greeting(nm, now = new Date()) {
+  const h = now.getHours(), slot = h < 5 ? 5 : h < 11 ? 0 : h < 14 ? 1 : h < 18 ? 2 : h < 21 ? 3 : 4, list = GREET[slot];
+  const pick = list[(now.getDate() + slot) % list.length];
+  return nm ? `${nm}님 ${pick}` : pick;
+}
+// 인사 아래 한 줄: 습관을 얼마나 지키고 있는지 (끊기기 직전 연속 → 다 함 → 이어 가는 중 → 남은 것 → 최근 7일)
+function habitNudge(due, done, today, h) {
+  if (!habits.length) return '';
+  const left = due.filter(x => !hOk(x, today)), runs = habits.map(x => [x, streak(x)]).sort((a, b) => b[1] - a[1]);
+  const risk = left.map(x => [x, streak(x)]).filter(([, n]) => n >= 3).sort((a, b) => b[1] - a[1])[0];
+  if (risk && h >= 18) return `<b>${esc(risk[0].name)}</b> ${risk[1]}일 연속이에요. 오늘도 체크해서 이어 가요`;
+  if (due.length && !left.length) return `오늘 습관 ${due.length}개를 <b>모두 지켰어요</b>${runs[0][1] >= 2 ? ` · ${esc(runs[0][0].name)} ${runs[0][1]}일째` : ''}`;
+  if (runs[0][1] >= 2) return `<b>${esc(runs[0][0].name)}</b> ${runs[0][1]}일째 이어 가는 중${left.length ? ` · 오늘 ${left.length}개 남았어요` : ''}`;
+  if (left.length) return `오늘 습관 ${due.length}개 중 <b>${done}개</b> 했어요 · ${esc(left[0].name)}${left.length > 1 ? ` 외 ${left.length - 1}개` : ''} 남았어요`;
+  let n = 0, ok = 0; // 최근 7일 지킨 비율
+  for (let d = isoAdd(today, -6); d <= today; d = isoAdd(d, 1)) habits.forEach(x => { if (dueOn(x, d)) { n++; if (hOk(x, d)) ok++; } });
+  return n ? `최근 7일 동안 습관을 <b>${Math.round(ok / n * 100)}%</b> 지켰어요` : '';
+}
+function paintNudge(due, done, today, h) {
+  const t = habitNudge(due, done, today, h), el = $('#dashNudge');
+  el.hidden = !t; el.innerHTML = t;
+}
 function renderDash() {
   const now = new Date(), h = now.getHours(), today = localISO().slice(0, 10), st = stampOf(today);
   const nm = me.token === cfg.token && me.name ? me.name : '';
   $('#dashDate').textContent = `${now.getMonth() + 1}월 ${now.getDate()}일 ${'일월화수목금토'[now.getDay()]}요일`;
-  $('#dashHi').textContent = `${nm ? nm + '님, ' : ''}${h < 6 ? '늦은 밤이에요' : h < 12 ? '좋은 아침이에요' : h < 18 ? '좋은 오후예요' : '오늘도 수고했어요'}`;
+  $('#dashHi').textContent = greeting(nm, now);
   // 오늘 습관 고리
   const due = habits.filter(x => dueOn(x, today)), done = due.filter(x => hOk(x, today)).length, pct = due.length ? done / due.length : 0;
   // 한눈에 타일: 습관 · (주인) 오늘 기분 · 오늘 쓴 돈 · 이번 달 기록
@@ -2095,6 +2126,7 @@ function renderDash() {
   const monthRec = [['book', '책', i => i.status === '완독' && i.year === today.slice(0, 4) + '년' && parseInt(i.month) === +ym.slice(5)], ['movie', '영화', i => (i.date || '').startsWith(ym)],
     ['escape', '방탈출', i => (i.date || '').startsWith(ym)], ['board', '보드게임', i => (i.date || '').startsWith(ym)], ['play', '공연', i => (i.date || '').startsWith(ym)]]
     .map(([k, n, f]) => [n, L(k).filter(i => !i.shared && f(i)).length]).filter(x => x[1]);
+  paintNudge(due, done, today, h);
   const tiles = [`<button type="button" class="dash-tile" data-go="habit"><small>오늘 습관</small><b>${done}<small> / ${due.length}</small></b><span class="bar"><i style="--w:${Math.round(pct * 100)}%"></i></span></button>`];
   if (owner) {
     const m = moodOf(diaryOf(today).mood);
@@ -3351,8 +3383,20 @@ $('#splitCopy').addEventListener('click', () => copySplit($('#splitText').value)
 $('#splitAcct').addEventListener('click', async () => { const a = await askAcct(); if (a) { $('#splitText').value = splitText(a); copySplit($('#splitText').value); } });
 $('#splitSheet').addEventListener('close', () => { if (splitUl) endSplit(); });
 
-{ const st = store.get('startSec', 'home'), want = st === 'last' ? store.get('sec', 'home') : st;
-  if (!new URLSearchParams(location.search).get('sec')) setSection(SECTIONS[want] && !(want === 'money' && isFriend()) ? want : 'home'); }
+// 첫 화면: 잠깐(15분 안) 껐다 켰는데 앱이 새로 열렸으면(아이폰이 메모리 정리·새 버전) 보던 화면과 스크롤 그대로, 아니면 설정한 시작 화면
+const RESUME_MS = 15 * 60e3;
+const saveResume = () => store.set('resume', { sec, list: curList, y: Math.round(window.scrollY), at: Date.now() });
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveResume(); });
+const reloadHere = () => { saveResume(); location.reload(); }; // 새 버전으로 새로고침해도 보던 화면 그대로
+{ const st = store.get('startSec', 'home'), want = st === 'last' ? store.get('sec', 'home') : st, rs = store.get('resume', null);
+  const ok = k => SECTIONS[k] && !(k === 'money' && isFriend());
+  const back = rs && Date.now() - rs.at < RESUME_MS && ok(rs.sec) ? rs : null;
+  if (!new URLSearchParams(location.search).get('sec')) {
+    if (back && SECTIONS[back.sec].tabs?.some(t => t[0] === back.list)) curList = back.list;
+    setSection(back ? back.sec : ok(want) ? want : 'home');
+    if (back?.y) requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, back.y)));
+  }
+  store.set('resume', null); }
 applyRole(); loadMe(); // 친구 코드면 가계부 대신 독서로 (시트에 다시 물어 확인)
 showUpdate();
 function setBrag(on) {
@@ -3576,26 +3620,38 @@ if (qp.has('add') && sec !== 'habit') setTimeout(() => (sec === 'money' ? openEn
 if (location.search) history.replaceState(null, '', location.pathname + location.hash);
 // 새 버전 확인: 화면에 돌아올 때마다 배포된 sw.js의 버전을 직접 받아 지금 화면의 버전과 비교
 // 다르면 입력 중이 아닐 땐 바로 새로고침, 입력 창이 열려 있으면 「새 버전이 있어요」 안내
+// 서비스 워커가 있으면 새 워커가 새 파일을 다 받고 넘겨받을 때(controllerchange) 한 번만 새로고침
+// (바로 새로고침하면 옛 워커가 옛 파일을 다시 보여 줘서 여러 번 새로고침되며 버벅였음)
+let swReg = null, swSwitched = false;
+const liveVersion = async () => (await (await fetch('sw.js', { cache: 'no-store' })).text()).match(/gagyebu-v\d+/)?.[0];
+const updateNotice = () => { $('#status').textContent = '새 버전이 있어요 · 눌러서 업데이트'; $('#status').classList.add('err'); statusAct = 'update'; };
 async function checkVersion() {
   try {
-    const live = (await (await fetch('sw.js', { cache: 'no-store' })).text()).match(/gagyebu-v\d+/)?.[0];
+    const live = await liveVersion();
     if (!live || live === APP_VERSION) return;
-    if (!document.querySelector('dialog[open]')) return location.reload();
-    $('#status').textContent = '새 버전이 있어요 · 눌러서 업데이트'; $('#status').classList.add('err'); statusAct = 'update';
+    if (swReg) { swReg.update().catch(() => {}); // 새 워커가 준비되면 controllerchange → 한 번 새로고침
+      if (!ss.get('swWait')) { ss.set('swWait', 1); setTimeout(() => { if (!swSwitched) (document.querySelector('dialog[open]') ? updateNotice() : reloadHere()); }, 12e3); }
+      return; }
+    if (!document.querySelector('dialog[open]')) return reloadHere();
+    updateNotice();
   } catch {}
 }
-$('#status').addEventListener('click', () => { if (statusAct === 'update') location.reload(); });
+$('#status').addEventListener('click', () => { if (statusAct === 'update') reloadHere(); });
 if ('serviceWorker' in navigator) {
   pushSubscribe();
   checkVersion();
   const hadSW = !!navigator.serviceWorker.controller;
-  navigator.serviceWorker.register('sw.js').then(reg => {
+  navigator.serviceWorker.register('sw.js').then(reg => { swReg = reg;
     // 홈 화면 앱은 껐다 켜도 멈춘 화면을 다시 보여 주기만 해서, 돌아올 때마다 새 버전을 확인
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { reg.update(); checkVersion(); } });
     addEventListener('pageshow', e => { if (e.persisted) { reg.update(); checkVersion(); } }); // 사파리 탭이 메모리에서 되살아날 때
   });
   // 새 버전으로 바뀌면 한 번 새로고침 (입력 창이 열려 있으면 닫힐 때까지 기다림)
-  const reloadWhenIdle = () => (document.querySelector('dialog[open]') ? setTimeout(reloadWhenIdle, 1500) : location.reload());
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadSW) reloadWhenIdle(); });
+  const reloadWhenIdle = () => (document.querySelector('dialog[open]') ? setTimeout(reloadWhenIdle, 1500) : reloadHere());
+  navigator.serviceWorker.addEventListener('controllerchange', async () => {
+    swSwitched = true; if (!hadSW) return;
+    try { if (await liveVersion() === APP_VERSION) return; } catch {} // 이미 새 버전 화면이면 그대로
+    reloadWhenIdle();
+  });
 }
 
