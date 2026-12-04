@@ -789,6 +789,8 @@
   .danger-fill { background:var(--out) !important; color:#fff; }
   .l-notice { margin:0 0 8px; padding:10px 14px; border-radius:14px; font-size:0.824rem; background:var(--accent-soft); color:var(--accent); font-weight:600; }
   /* 「오늘」 대시보드 */
+  .dash-nudge { display:flex; align-items:center; gap:8px; width:100%; margin-top:10px; padding:11px 14px; border-radius:14px; background:var(--accent-soft); box-shadow:none; color:var(--fg); font-size:.88rem; font-weight:500; text-align:left; }
+  .dash-nudge b { color:var(--accent); font-weight:800; }
   .dash-hi { padding:4px 4px 8px; } .dash-hi small { color:var(--muted); font-size:0.765rem; } .dash-hi h2 { font-size:1.412rem; margin:2px 0 0; }
   .dash-habit { display:flex; gap:16px; align-items:center; } .dash-habit h2 { margin-bottom:8px; }
   .dash-ring { position:relative; width:84px; height:84px; flex:none; padding:0; background:none; display:grid; place-items:center; }
@@ -1202,7 +1204,7 @@
   </section>
 
   <section id="v-dash" hidden>
-    <div class="dash-hi"><small id="dashDate"></small><h2 id="dashHi"></h2></div>
+    <div class="dash-hi"><small id="dashDate"></small><h2 id="dashHi"></h2><button type="button" id="dashNudge" class="dash-nudge" data-go="habit" hidden></button></div>
     <div class="dash-actions"><button data-go="book" data-new-book>독서 기록 추가</button><button data-go="friends">친구네 집 보기</button></div>
     <div class="card" id="dashShared" hidden><h2>함께한 기록</h2><ul id="dashSharedList" class="tx dash-list"></ul></div>
     <div class="dash-tiles" id="dashTiles"></div>
