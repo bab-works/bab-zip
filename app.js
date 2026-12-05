@@ -1,5 +1,5 @@
 const $ = s => document.querySelector(s);
-const APP_VERSION = 'gagyebu-v130'; // sw.js의 CACHE와 같아야 함 (tests/version.js가 확인)
+const APP_VERSION = 'gagyebu-v131'; // sw.js의 CACHE와 같아야 함 (tests/version.js가 확인)
 // 터치로 연 창의 자동 포커스와 키보드로 이동한 위치를 구분한다.
 document.addEventListener('pointerdown', () => {
   document.documentElement.classList.add('pointer-focus');
@@ -362,7 +362,8 @@ const inMonth = m => data.items.filter(i => i.date.startsWith(m));
 // 취소(환불)는 원래 결제와 짝지어, 예산·지출 합계에서는 원래 결제의 날짜·분류로 셈
 // (지난달 결제를 이번 달에 취소해도 이번 달 예산이 마이너스가 되지 않고, 「미분류」로 들어온 취소 문자도 원래 분류에서 빠짐)
 // 짝: 결제가 취소보다 앞(92일 안)이고 결제 금액 ≥ 취소 금액. 가맹점 이름이 같으면 우선, 아니면 같은 금액+같은 결제수단, 마지막으로 같은 금액(31일 안)
-const payName = s => String(s || '').replace(/\s*(취소|환불)\s*$/, '').replace(/\s+/g, '').toLowerCase();
+// 가맹점을 못 읽어 「현대카드」처럼 카드사 이름만 남은 건 이름 없음으로 (그 이름끼리 엉뚱하게 짝짓지 않게)
+const payName = s => { const n = String(s || '').replace(/\s*(취소|환불)\s*$/, '').replace(/\s+/g, '').toLowerCase(); return /^(롯데|현대|kb국민|국민|kb)카드$/.test(n) ? '' : n; };
 const dayNo = d => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 864e5;
 function refundPairs(items = data.items) {
   const exps = items.filter(i => i.type === '지출'), used = new Set(), pairs = new Map();
@@ -371,8 +372,10 @@ function refundPairs(items = data.items) {
     let best = null, bs = 0;
     for (const e of exps) {
       const gap = rd - dayNo(e.date);
-      if (used.has(e) || gap < 0 || gap > 92 || e.amount < r.amount) continue;
-      const en = payName(e.content), same = e.amount === r.amount, payOk = !!r.pay && e.pay === r.pay;
+      // 할부 결제가 한 달 치(916,667원)로 적혀 있고 취소는 전체(2,750,000원)로 오는 경우: 한 달 치 × 개월 수로 맞춰 봄
+      const instSame = +e.inst >= 2 && Math.abs(e.amount * e.inst - r.amount) <= +e.inst;
+      if (used.has(e) || gap < 0 || gap > 92 || (e.amount < r.amount && !instSame)) continue;
+      const en = payName(e.content), same = e.amount === r.amount || instSame, payOk = !!r.pay && e.pay === r.pay;
       const s = n && en && (en.includes(n) || n.includes(en)) ? 8 + (same ? 2 : 0) + (payOk ? 1 : 0) : same && payOk ? 4 : same && gap <= 31 ? 2 : 0;
       if (s && (s > bs || (s === bs && e.date > best.date))) { best = e; bs = s; }
     }
@@ -383,7 +386,7 @@ function refundPairs(items = data.items) {
 // 예산·지출 계산용 거래 목록: 짝이 있는 취소는 원래 결제의 날짜·분류로 옮김 (목록·달력은 실제 날짜 그대로)
 function spendItems(items = data.items) {
   const pairs = refundPairs(data.items); // 짝은 늘 전체 거래에서 찾음 (검색·필터로 좁힌 목록에도 같은 결과)
-  return pairs.size ? items.map(i => { const o = pairs.get(i); return o ? { ...i, date: o.date, major: o.major, minor: o.minor, real: i } : i; }) : items;
+  return pairs.size ? items.map(i => { const o = pairs.get(i); return o ? { ...i, date: o.date, major: o.major, minor: o.minor, amount: Math.min(i.amount, o.amount), real: i } : i; }) : items; // 할부 한 달 치만 적힌 결제는 그만큼만 지움
 }
 const spendIn = m => spendItems().filter(i => i.date.startsWith(m));
 const spent = (m, major) => spendIn(m).filter(i => i.major === major).reduce((s, i) => s + net(i), 0);
@@ -567,7 +570,7 @@ function renderList() {
     last = i.date;
     const ds = daySums(byDate[i.date]), [yy, mm, dd] = i.date.split('-').map(Number);
     return `<li class="day-h"><span>${mm}월 ${dd}일 ${WEEK[new Date(yy, mm - 1, dd).getDay()]}요일</span>
-      <span>${ds.inc ? `<span class="in" style="display:inline">+${won(ds.inc)}</span> ` : ''}${ds.exp ? `-${won(ds.exp)}` : ''}</span></li>` + txRow(i, true);
+      <span>${ds.inc ? `<span class="in" style="display:inline">+${won(ds.inc)}</span> ` : ''}${ds.exp > 0 ? `-${won(ds.exp)}` : ds.exp < 0 ? `+${won(-ds.exp)}` : ''}</span></li>` + txRow(i, true);
   }).join('') || '<li class="empty">조건에 맞는 내역이 없어요</li>';
   paintSplit();
 }

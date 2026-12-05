@@ -210,6 +210,8 @@ const LEDGER_SERVICE = ["ledgerImport", "ledgerVerify", "ledgerActivate", "ledge
 const kst = () => new Date(Date.now() + 9 * 3600e3).toISOString(); // "2026-11-27T16:00…" (한국 시간)
 const nextMonth = (m) => { const [y, mo] = m.split("-").map(Number); return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, "0")}`; };
 const daysIn = (m) => { const [y, mo] = m.split("-").map(Number); return new Date(Date.UTC(y, mo, 0)).getUTCDate(); };
+// 취소 금액과 같은 결제: 금액이 같거나, 할부 한 달 치 × 개월 수가 같음 (반올림 차이는 개월 수 원까지). 바인드 값 2개(취소 금액)
+const SAME_AMT = "(amount=? OR (inst>=2 AND abs(amount*inst-?)<=inst))";
 const addDays = (d, n) => new Date(Date.parse(d + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
 const t200 = (v, n = 200) => String(v ?? "").trim().slice(0, n);
 const won = (v) => Math.round(Number(String(v ?? "").replace(/,/g, "")) || 0);
@@ -279,8 +281,9 @@ async function smsToLedger(env, m) {
     if (!(p.amount > 0)) continue;
     const tx = smsTx(x.id, p, m);
     if (tx.type === "환불") { // 취소 문자는 원래 결제(같은 가맹점, 92일 안, 금액 ≥ 취소 금액)의 분류를 그대로 (안 그러면 「미분류」가 마이너스가 됨)
-      const o = await env.DB.prepare("SELECT major, minor FROM ledger_tx WHERE type='지출' AND content=? AND amount>=? AND date<=? AND date>=? ORDER BY (amount=?) DESC, date DESC LIMIT 1")
-        .bind(String(p.merchant || ""), tx.amount, tx.date, addDays(tx.date, -92), tx.amount).first();
+      // 같은 가맹점, 아니면 같은 결제수단에 같은 금액(할부는 한 달 치 × 개월 수)
+      const o = await env.DB.prepare(`SELECT major, minor FROM ledger_tx WHERE type='지출' AND date<=? AND date>=? AND ((content=? AND amount>=?) OR (pay=? AND ${SAME_AMT})) ORDER BY (content=?) DESC, date DESC LIMIT 1`)
+        .bind(tx.date, addDays(tx.date, -92), String(p.merchant || ""), tx.amount, tx.pay, tx.amount, tx.amount, String(p.merchant || "")).first();
       if (o) { tx.major = o.major; tx.minor = o.minor || ""; }
     }
     await env.DB.batch([upsertTx(env, txIn(tx)), env.DB.prepare("UPDATE sms_inbox SET status='done', note='', text='', parsed='{}' WHERE id=?").bind(x.id), touched(env)]);
@@ -368,8 +371,8 @@ async function ledger(env, b, service) {
     let day = 0, month = 0;
     for (const r of (await sql("SELECT date,type,pay,amount,content FROM ledger_tx WHERE date>=? AND date<?", mon + "-01", nextMonth(mon) + "-01").all()).results) {
       // 지난달 이전 결제의 취소는 그 달 몫이라 이번 달에서 빼지 않음 (앱 spendItems와 같은 뜻)
-      const before = r.type === "환불" && await sql("SELECT 1 FROM ledger_tx WHERE type='지출' AND content=? AND amount>=? AND date<? AND date>=? LIMIT 1",
-        String(r.content || "").replace(/\s*(취소|환불)\s*$/, ""), r.amount, mon + "-01", addDays(r.date, -92)).first();
+      const before = r.type === "환불" && await sql(`SELECT 1 FROM ledger_tx WHERE type='지출' AND date<? AND date>=? AND ((content=? AND amount>=?) OR (pay=? AND ${SAME_AMT})) LIMIT 1`,
+        mon + "-01", addDays(r.date, -92), String(r.content || "").replace(/\s*(취소|환불)\s*$/, ""), r.amount, r.pay, r.amount, r.amount).first();
       const n = r.type === "지출" ? r.amount : r.type === "환불" && !before ? -r.amount : 0;
       month += n; if (r.date === today) day += n;
       const c = n && cards.find((x) => new RegExp(x.match, "i").test(r.pay)); if (c) c.spent += n;
