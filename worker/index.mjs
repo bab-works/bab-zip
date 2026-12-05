@@ -175,7 +175,7 @@ export function parseSms(text, now = new Date()) {
   let merchant = at >= 0 && next && !/^누적/.test(next) ? next
     : card === "롯데" ? lines[0]
     : (lines.find((l) => /[\d,]+원/.test(l) && !/^누적/.test(l) && !/승인|취소/.test(l)) || "").replace(/\s*[\d,]+원.*$/, "");
-  merchant = merchant.replace(/^\[[^\]]*\]\s*/, "").trim().slice(0, 60);
+  merchant = merchant.replace(/^\[[^\]]*\]\s*/, "").replace(/\s*(?:승인\s*)?취소\s*(?:처리|완료|승인)?\s*$/, "").trim().slice(0, 60); // 「가맹점 취소처리」 → 가맹점 (원래 결제와 이름이 같아야 짝지음)
   return { card, type: cancel ? "환불" : "지출", amount: fx ? 0 : amount, currency: fx ? fx[1] : "", foreign: fx ? Number(fx[2].replace(/,/g, "")) : 0,
     inst: inst >= 2 ? inst : 0, date, time, merchant: merchant || `${card}카드` };
 }

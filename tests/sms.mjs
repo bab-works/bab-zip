@@ -28,6 +28,8 @@ const cases = [
     { card: "현대", amount: 300000, inst: 3, merchant: "샘플약국", date: "2026-09-29", time: "19:24" }],
   ["[Web발신]\nKB국민카드1234승인\n홍*동님\n1,000,000원 03개월\n11/08 16:57\n샘플파이낸셜 주식\n누적2,000,000원",
     { card: "국민", amount: 1000000, inst: 3, merchant: "샘플파이낸셜 주식", date: "2026-11-08" }],
+  ["[Web발신]\n샘플 의원 취소처리\n210,000원\n홍*동 OO롯데카드 1*2*\n일시불 11/26 15:00\n누적 2,000,000원",
+    { card: "롯데", type: "환불", amount: 210000, merchant: "샘플 의원", date: "2026-11-26", time: "15:00" }],
 ];
 for (const [text, want] of cases) {
   const got = p(text);
