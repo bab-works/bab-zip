@@ -51,6 +51,7 @@ AI 코딩 도우미(Codex, Claude 등)가 이 저장소를 고칠 때 먼저 읽
    - 결과 확인: `https://api.github.com/repos/bab-works/bab-zip/actions/workflows/deploy-gas.yml/runs?per_page=1`
    - 저장소 비밀값 `CLASPRC_JSON`, `SCRIPT_ID`, `APP_TOKEN`이 필요하다(이미 넣어 둠). 실패하면 앱은 그대로고 배포만 멈춘다.
    - Apps Script 버전은 프로젝트당 200개까지. 많이 쌓이면 사용자에게 오래된 버전 정리를 알린다.
+6. **옵시디언 볼트에 기록**: 작업 기록·할 일·결정은 사용자의 비공개 볼트 저장소 `bab-works/obsidian-vault`의 `02_Projects/하트 - 하비트래커/` 폴더에 남긴다(시작은 `하트 START_HERE.md`, 규칙은 볼트의 `AGENTS.md`). PR을 머지하면 `하트 작업 내역.md` 표와 `작업 로그.md` 맨 위에 한 줄씩, 새로 정한 건 `결정 기록.md`. 볼트에 쓰기 전에 `git pull`, 작게 커밋해 `main`에 바로 푸시(강제 푸시 금지). 볼트에 접근 못 하면 사용자에게 붙여 넣을 기록을 답에 적어 준다. 이 저장소는 공개라 볼트 내용(개인 메모)을 여기로 옮겨 오지 않는다.
 
 ## 5. 구조에서 알아야 할 것
 
