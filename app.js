@@ -1,5 +1,5 @@
 const $ = s => document.querySelector(s);
-const APP_VERSION = 'gagyebu-v128'; // sw.js의 CACHE와 같아야 함 (tests/version.js가 확인)
+const APP_VERSION = 'gagyebu-v129'; // sw.js의 CACHE와 같아야 함 (tests/version.js가 확인)
 // 터치로 연 창의 자동 포커스와 키보드로 이동한 위치를 구분한다.
 document.addEventListener('pointerdown', () => {
   document.documentElement.classList.add('pointer-focus');
@@ -359,7 +359,34 @@ function queue(op) {
 // ── 계산 ──
 const net = i => i.type === '지출' ? i.amount : i.type === '환불' ? -i.amount : 0; // 지출은 환불 차감, 이체는 제외
 const inMonth = m => data.items.filter(i => i.date.startsWith(m));
-const spent = (m, major) => inMonth(m).filter(i => i.major === major).reduce((s, i) => s + net(i), 0);
+// 취소(환불)는 원래 결제와 짝지어, 예산·지출 합계에서는 원래 결제의 날짜·분류로 셈
+// (지난달 결제를 이번 달에 취소해도 이번 달 예산이 마이너스가 되지 않고, 「미분류」로 들어온 취소 문자도 원래 분류에서 빠짐)
+// 짝: 결제가 취소보다 앞(92일 안)이고 결제 금액 ≥ 취소 금액. 가맹점 이름이 같으면 우선, 아니면 같은 금액+같은 결제수단, 마지막으로 같은 금액(31일 안)
+const payName = s => String(s || '').replace(/\s*(취소|환불)\s*$/, '').replace(/\s+/g, '').toLowerCase();
+const dayNo = d => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 864e5;
+function refundPairs(items = data.items) {
+  const exps = items.filter(i => i.type === '지출'), used = new Set(), pairs = new Map();
+  items.filter(i => i.type === '환불' && i.date).sort((a, b) => a.date.localeCompare(b.date)).forEach(r => {
+    const n = payName(r.content), rd = dayNo(r.date);
+    let best = null, bs = 0;
+    for (const e of exps) {
+      const gap = rd - dayNo(e.date);
+      if (used.has(e) || gap < 0 || gap > 92 || e.amount < r.amount) continue;
+      const en = payName(e.content), same = e.amount === r.amount, payOk = !!r.pay && e.pay === r.pay;
+      const s = n && en && (en.includes(n) || n.includes(en)) ? 8 + (same ? 2 : 0) + (payOk ? 1 : 0) : same && payOk ? 4 : same && gap <= 31 ? 2 : 0;
+      if (s && (s > bs || (s === bs && e.date > best.date))) { best = e; bs = s; }
+    }
+    if (best) { used.add(best); pairs.set(r, best); }
+  });
+  return pairs;
+}
+// 예산·지출 계산용 거래 목록: 짝이 있는 취소는 원래 결제의 날짜·분류로 옮김 (목록·달력은 실제 날짜 그대로)
+function spendItems(items = data.items) {
+  const pairs = refundPairs(items);
+  return pairs.size ? items.map(i => { const o = pairs.get(i); return o ? { ...i, date: o.date, major: o.major, minor: o.minor, real: i } : i; }) : items;
+}
+const spendIn = m => spendItems().filter(i => i.date.startsWith(m));
+const spent = (m, major) => spendIn(m).filter(i => i.major === major).reduce((s, i) => s + net(i), 0);
 const majorsAll = () => [...new Set(data.meta.cats.map(c => c[0]))];
 function majorsFor(type) {
   const all = majorsAll();
@@ -400,7 +427,7 @@ function checkBudget(m, major, before) {
 
 // ── 화면 ──
 function renderHome() {
-  const m = $('#month').value, list = inMonth(m);
+  const m = $('#month').value, list = spendIn(m);
   const inc = list.filter(i => i.type === '수입').reduce((s, i) => s + i.amount, 0);
   const exp = list.reduce((s, i) => s + net(i), 0);
   countTo($('#inc'), inc); countTo($('#exp'), exp); countTo($('#bal'), inc - exp); $('#bal').classList.toggle('out', inc - exp < 0);
@@ -438,7 +465,7 @@ function renderHome() {
   // 지난달 같은 기간(이번 달이면 오늘 날짜까지)과 비교
   const [y, mo] = m.split('-').map(Number), today = localISO().slice(0, 10);
   const cut = today.startsWith(m) ? +today.slice(8) : 31, pm = ymAdd(m, -1);
-  const prev = inMonth(pm).filter(i => +i.date.slice(8) <= cut).reduce((s, i) => s + net(i), 0);
+  const prev = spendIn(pm).filter(i => +i.date.slice(8) <= cut).reduce((s, i) => s + net(i), 0);
   $('#cmp').textContent = prev > 0 ? `지난달 ${cut < 31 ? cut + '일까지' : '전체'} ${won(prev)} 대비 ${exp >= prev ? '▲' : '▼'} ${Math.abs(Math.round((exp - prev) / prev * 100))}%` : '';
 
   // 일별 지출 막대 (한 가지 색, 높이 = 그날 지출)
@@ -456,7 +483,7 @@ function renderHome() {
     : per[top] > 0 ? `가장 많이 쓴 날 <b>${mo}월 ${top + 1}일</b> ${won(per[top])} · 막대를 눌러 보세요` : '이번 달 지출이 없어요';
 
   renderToday(m, exp, total, today, list); renderReport(today); renderUpcoming(today);
-  $('#recent').innerHTML = [...list].sort((a, b) => b.date.localeCompare(a.date) || (b.time || '').localeCompare(a.time || '')).slice(0, 5).map(txRow).join('') || '<li class="empty">이번 달 거래가 없어요</li>';
+  $('#recent').innerHTML = inMonth(m).sort((a, b) => b.date.localeCompare(a.date) || (b.time || '').localeCompare(a.time || '')).slice(0, 5).map(txRow).join('') || '<li class="empty">이번 달 거래가 없어요</li>';
 }
 let dailySel = 0;
 $('#dailyPick').onchange = e => { dailySel = +e.target.value; renderHome(); };
@@ -472,14 +499,14 @@ function renderToday(m, exp, total, today, list) {
 }
 // 매월 첫 접속 때 지난달 결산 (✕로 닫으면 그달엔 다시 안 뜸)
 function renderReport(today) {
-  const cur = today.slice(0, 7), pm = ymAdd(cur, -1), el = $('#report'), list = inMonth(pm);
+  const cur = today.slice(0, 7), pm = ymAdd(cur, -1), el = $('#report'), list = spendIn(pm);
   const exp = list.reduce((t, i) => t + net(i), 0);
   el.hidden = store.get('reportSeen') === cur || exp <= 0;
   if (el.hidden) return;
   const byMajor = {}, byDay = {};
   list.forEach(i => { if (net(i)) { byMajor[i.major] = (byMajor[i.major] || 0) + net(i); byDay[i.date] = (byDay[i.date] || 0) + net(i); } });
   const top = Object.entries(byMajor).sort((a, b) => b[1] - a[1]).slice(0, 3), [bd, bv] = Object.entries(byDay).sort((a, b) => b[1] - a[1])[0];
-  const prev = inMonth(ymAdd(pm, -1)).reduce((t, i) => t + net(i), 0), mo = +pm.slice(5);
+  const prev = spendIn(ymAdd(pm, -1)).reduce((t, i) => t + net(i), 0), mo = +pm.slice(5);
   el.innerHTML = `<button type="button" class="x" id="reportX" aria-label="결산 닫기">✕</button><h2>${mo}월 결산</h2>
     <div class="big" style="font-size:1.412rem;font-weight:800">${won(exp)}</div>
     ${prev > 0 ? `<p>그 전달보다 ${exp >= prev ? '▲' : '▼'} ${Math.abs(Math.round((exp - prev) / prev * 100))}% (${won(Math.abs(exp - prev))} ${exp >= prev ? '더' : '덜'} 썼어요)</p>` : ''}
@@ -671,11 +698,11 @@ let catOpen = '';
 function renderCatSheet() {
   if (!catOpen) return;
   const m = $('#month').value, [, mo] = m.split('-').map(Number);
-  const list = inMonth(m).filter(i => i.major === catOpen && net(i)).sort((a, b) => b.date.localeCompare(a.date) || (b.time || '').localeCompare(a.time || '') || b.amount - a.amount);
+  const list = spendIn(m).filter(i => i.major === catOpen && net(i)).sort((a, b) => b.date.localeCompare(a.date) || (b.time || '').localeCompare(a.time || '') || b.amount - a.amount);
   const used = list.reduce((s, i) => s + net(i), 0), budget = data.meta.budgets[catOpen];
   $('#catTitle').textContent = `${em(catOpen)} ${catOpen} · ${mo}월`;
   $('#catSum').textContent = `${list.length}건 · ${won(used)}${budget ? ` / 예산 ${won(budget)} (${Math.round(used / budget * 100)}%)` : ''} · 항목을 누르면 수정`;
-  $('#catList').innerHTML = list.map(txRow).join('') || '<li class="empty">이번 달 내역이 없어요</li>';
+  $('#catList').innerHTML = list.map(i => txRow(i.real || i)).join('') || '<li class="empty">이번 달 내역이 없어요</li>';
 }
 $('#catClose').addEventListener('click', () => $('#catSheet').close());
 $('#catSheet').addEventListener('close', () => { catOpen = ''; });
@@ -2131,7 +2158,7 @@ function renderDash() {
   if (owner) {
     const m = moodOf(diaryOf(today).mood);
     tiles.push(`<button type="button" class="dash-tile" data-go="diary"><small>오늘 기분</small><b>${m ? `${moodDot(m[0])}${m[1]}` : '—'}</b><span>${m ? '일기 이어 쓰기' : diaryOf(today).text.trim() ? '기분도 골라 봐요' : '눌러서 일기 쓰기'}</span></button>`);
-    const items = data.items || [], spent = items.filter(i => i.date === today).reduce((s, i) => s + net(i), 0), monthSpent = items.filter(i => i.date.startsWith(ym)).reduce((s, i) => s + net(i), 0);
+    const items = spendItems(data.items || []), spent = items.filter(i => i.date === today).reduce((s, i) => s + net(i), 0), monthSpent = items.filter(i => i.date.startsWith(ym)).reduce((s, i) => s + net(i), 0);
     const budget = Object.values(data.meta?.budgets || {}).reduce((s, v) => s + (+v || 0), 0), [yy, mm, dd] = today.split('-').map(Number), left = new Date(yy, mm, 0).getDate() - dd + 1;
     const can = budget ? Math.max(0, Math.round((budget - (monthSpent - spent)) / left)) : 0;
     tiles.push(`<button type="button" class="dash-tile${can && spent > can ? ' warn' : ''}" data-go="money"><small>오늘 쓴 돈</small><b>${won(spent)}</b><span>${budget ? `쓸 수 있는 돈 ${won(can)}` : `이번 달 ${won(monthSpent)}`}</span></button>`);
@@ -3555,7 +3582,7 @@ $('#phSave').addEventListener('click', () => {
 // ── 올해의 BAB:ZIP: 12월~1월 중순 홈 위 배너 (?recap=1로 언제든) → 한 해 결산, 공유용 이미지 저장 ──
 const recapYear = () => { const t = localISO(); return t.slice(5, 7) === '01' ? String(+t.slice(0, 4) - 1) : t.slice(0, 4); };
 function recapData() {
-  const y = recapYear(), tx = data.items.filter(i => i.date.startsWith(y));
+  const y = recapYear(), tx = spendItems().filter(i => i.date.startsWith(y));
   const exp = tx.reduce((t, i) => t + net(i), 0), byMajor = {}, byMonth = {};
   tx.forEach(i => { if (net(i)) { byMajor[i.major] = (byMajor[i.major] || 0) + net(i); byMonth[i.date.slice(5, 7)] = (byMonth[i.date.slice(5, 7)] || 0) + net(i); } });
   const topCat = Object.entries(byMajor).sort((a, b) => b[1] - a[1])[0], topMonth = Object.entries(byMonth).sort((a, b) => b[1] - a[1])[0];

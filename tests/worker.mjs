@@ -505,7 +505,8 @@ try {
   const sx = L.items.find((x) => x.id === h1.id);
   assert.deepEqual([sx.pay, sx.major, sx.minor, sx.content, sx.amount, sx.memo], ["샘플 현대카드", "식비", "외식", "가나다김밥", 8800, "문자 자동"]);
   const h2 = await hook(smsIn.replace("승인", "승인취소"));
-  assert.equal((await call({ what: "ledger" }, ownerT)).items.find((x) => x.id === h2.id).content, "가나다김밥 취소");
+  const cx = (await call({ what: "ledger" }, ownerT)).items.find((x) => x.id === h2.id);
+  assert.deepEqual([cx.content, cx.major, cx.minor], ["가나다김밥 취소", "식비", "외식"], "a cancel takes the original purchase's category");
   assert.equal((await hook(smsIn)).duplicate, true);
   // 위젯 요약
   const sm = await call({ what: "summary" }, ownerT);
