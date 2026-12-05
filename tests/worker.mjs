@@ -508,6 +508,10 @@ try {
   const cx = (await call({ what: "ledger" }, ownerT)).items.find((x) => x.id === h2.id);
   assert.deepEqual([cx.content, cx.major, cx.minor], ["가나다김밥 취소", "식비", "외식"], "a cancel takes the original purchase's category");
   assert.equal((await hook(smsIn)).duplicate, true);
+  // 할부 결제가 한 달 치로 적혀 있고, 취소는 전체 금액에 다른 가맹점 이름 → 같은 결제수단·할부 총액으로 분류를 받아 옴
+  await call({ action: "save", item: { id: "inst1", date: kstDay, time: "09:00", type: "지출", major: "의료·건강", minor: "", content: "샘플클리닉", pay: "샘플 현대카드", amount: 916667, inst: 3, memo: "" } }, ownerT);
+  const h3 = await hook(`[Web발신]\n현대 M 승인취소\n홍*동\n2,750,000원 03개월\n${mon.slice(5)}/${kstDay.slice(8)} 09:30\n샘플클리닉(본점)\n누적1원`);
+  assert.equal((await call({ what: "ledger" }, ownerT)).items.find((x) => x.id === h3.id).major, "의료·건강", "installment cancel takes the purchase's category");
   // 위젯 요약
   const sm = await call({ what: "summary" }, ownerT);
   assert.equal(sm.cards[0].name, "현대카드"); assert.equal(sm.budget, 450000);
