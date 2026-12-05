@@ -1,5 +1,5 @@
 const $ = s => document.querySelector(s);
-const APP_VERSION = 'gagyebu-v129'; // sw.js의 CACHE와 같아야 함 (tests/version.js가 확인)
+const APP_VERSION = 'gagyebu-v130'; // sw.js의 CACHE와 같아야 함 (tests/version.js가 확인)
 // 터치로 연 창의 자동 포커스와 키보드로 이동한 위치를 구분한다.
 document.addEventListener('pointerdown', () => {
   document.documentElement.classList.add('pointer-focus');
@@ -382,7 +382,7 @@ function refundPairs(items = data.items) {
 }
 // 예산·지출 계산용 거래 목록: 짝이 있는 취소는 원래 결제의 날짜·분류로 옮김 (목록·달력은 실제 날짜 그대로)
 function spendItems(items = data.items) {
-  const pairs = refundPairs(items);
+  const pairs = refundPairs(data.items); // 짝은 늘 전체 거래에서 찾음 (검색·필터로 좁힌 목록에도 같은 결과)
   return pairs.size ? items.map(i => { const o = pairs.get(i); return o ? { ...i, date: o.date, major: o.major, minor: o.minor, real: i } : i; }) : items;
 }
 const spendIn = m => spendItems().filter(i => i.date.startsWith(m));
@@ -554,7 +554,8 @@ function renderList() {
   const m = $('#month').value, all = $('#fAll').checked, [key, dir] = $('#fSort').value.split('-');
   const list = filtered().filter(i => all || i.date.startsWith(m))
     .sort((a, b) => (key === 'amt' ? a.amount - b.amount || a.date.localeCompare(b.date) : a.date.localeCompare(b.date) || (a.time || '').localeCompare(b.time || '') || a.amount - b.amount) * (dir === 'asc' ? 1 : -1));
-  const exp = list.reduce((s, i) => s + net(i), 0), inc = list.filter(i => i.type === '수입').reduce((s, i) => s + i.amount, 0);
+  const exp = all ? list.reduce((s, i) => s + net(i), 0) : spendItems(filtered()).filter(i => i.date.startsWith(m)).reduce((s, i) => s + net(i), 0); // 달별 합계는 취소를 원래 결제 달로
+  const inc = list.filter(i => i.type === '수입').reduce((s, i) => s + i.amount, 0);
   $('#listInfo').textContent = `${list.length.toLocaleString()}건 · 지출 ${won(exp)} · 수입 ${won(inc)}` +
     (list.length > SHOW_MAX ? ` · 앞의 ${SHOW_MAX}건만 표시 (검색·필터로 좁혀 보세요)` : '');
   let last = '';
@@ -633,7 +634,7 @@ function renderCal() {
   // 결제유형은 「카테고리」 탭의 결제수단→유형 표로 판단 (방금 입력해 시트 수식이 아직 안 돈 거래도 포함되게)
   const ptOf = Object.fromEntries(data.meta.payments);
   const src = filtered().filter(i => !calPay || (ptOf[i.pay] || i.payType) === calPay);
-  $('#calMonthTitle').textContent = `${mo}월 지출 ${won(src.filter(i => i.date.startsWith(m)).reduce((t, i) => t + net(i), 0))}`;
+  $('#calMonthTitle').textContent = `${mo}월 지출 ${won(spendItems(src).filter(i => i.date.startsWith(m)).reduce((t, i) => t + net(i), 0))}`; // 지난달 결제의 취소는 이번 달 지출에서 안 뺌
   const byDay = {};
   src.filter(i => i.date.startsWith(m)).forEach(i => (byDay[i.date] = byDay[i.date] || []).push(i));
   const sums = {};
@@ -655,7 +656,7 @@ function renderCal() {
   calGrid.innerHTML = html + tail;
   calF.week = Math.floor((first + +selDay.slice(8) - 1) / 7);
   calF.fit();
-  renderTrend(src, m, y, mo, days, today);
+  renderTrend(spendItems(src), m, y, mo, days, today);
 
   const list = (byDay[selDay] || []).sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99') || b.amount - a.amount);
   const [, sm, sd] = selDay.split('-').map(Number), ds = daySums(list);

@@ -22,6 +22,12 @@ http.createServer((q, r) => { const f = path.join(__dirname, '..', q.url.split('
   assert.match(budgets, /식비[\s\S]*25,000원/, 'unpaired refund still subtracts');
   assert.match(await p.textContent('#exp'), /25,000/);
   assert.match(await p.textContent('#recent'), /가짜가맹점 취소/, 'refund still listed on its real date');
+  // 달력·내역 화면의 이번 달 지출 합계도 같은 계산 (점심 30,000 - 짝 없는 취소 5,000)
+  await p.evaluate(() => { show('cal'); }); await p.waitForTimeout(400);
+  assert.match(await p.textContent('#calMonthTitle'), /지출 25,000원/, 'calendar month total');
+  await p.evaluate(() => { show('list'); }); await p.waitForTimeout(400);
+  assert.match(await p.textContent('#listInfo'), /지출 25,000원/, 'list month total');
+  await p.evaluate(() => { show('home'); }); await p.waitForTimeout(200);
   // 지난달로 가면 결제와 취소가 서로 지워져 쇼핑 0원
   await p.evaluate(v => { $('#month').value = v; render(); }, prevM); await p.waitForTimeout(400);
   assert.doesNotMatch(await p.textContent('#budgets'), /쇼핑[\s\S]*250,000원/, 'paired refund cancels the purchase in its own month');
