@@ -1,0 +1,128 @@
+{
+  "note": "Open-licence faces, fetched on first use into the cache (~/.cache/charles-print/fonts) with their licence files. Pinned to one commit of github.com/google/fonts so every machine gets the same files.",
+  "base": "https://raw.githubusercontent.com/google/fonts/5026800714d07231937d92eb4cceabf06e05d74e/ofl/",
+  "faces": {
+    "archivo": {
+      "family": "Archivo",
+      "role": "Grotesk with a width axis: compressed black headlines and denominations (wdth 62), bold labels (wdth 100), wide black words (wdth 125).",
+      "licence": "OFL-1.1",
+      "dir": "archivo",
+      "files": [
+        { "file": "Archivo[wdth,wght].ttf", "style": "normal", "weight": "100 900", "stretch": "62% 125%" },
+        { "file": "Archivo-Italic[wdth,wght].ttf", "style": "italic", "weight": "100 900", "stretch": "62% 125%" }
+      ]
+    },
+    "anton": {
+      "family": "Anton",
+      "role": "One-weight ultra-condensed poster grotesk for a single giant word.",
+      "licence": "OFL-1.1",
+      "dir": "anton",
+      "files": [{ "file": "Anton-Regular.ttf", "style": "normal", "weight": "400" }]
+    },
+    "jetbrains-mono": {
+      "family": "JetBrains Mono",
+      "role": "Mono small type: lists, coordinates, numbering. Slashed zero.",
+      "licence": "OFL-1.1",
+      "dir": "jetbrainsmono",
+      "files": [
+        { "file": "JetBrainsMono[wght].ttf", "style": "normal", "weight": "100 800" },
+        { "file": "JetBrainsMono-Italic[wght].ttf", "style": "italic", "weight": "100 800" }
+      ]
+    },
+    "newsreader": {
+      "family": "Newsreader",
+      "role": "High-contrast transitional serif with an optical-size axis: stamp titles and denominations, roman and italic.",
+      "licence": "OFL-1.1",
+      "dir": "newsreader",
+      "files": [
+        { "file": "Newsreader[opsz,wght].ttf", "style": "normal", "weight": "200 800" },
+        { "file": "Newsreader-Italic[opsz,wght].ttf", "style": "italic", "weight": "200 800" }
+      ]
+    },
+    "cormorant": {
+      "family": "Cormorant Garamond",
+      "role": "Light sharp Garamond: letterspaced small capitals, old-style numerals, binomial names in italic.",
+      "licence": "OFL-1.1",
+      "dir": "cormorantgaramond",
+      "files": [
+        { "file": "CormorantGaramond[wght].ttf", "style": "normal", "weight": "300 700" },
+        { "file": "CormorantGaramond-Italic[wght].ttf", "style": "italic", "weight": "300 700" }
+      ]
+    },
+    "eb-garamond": {
+      "family": "EB Garamond",
+      "role": "Old-style roman of the 1560s to 1700s: titles and capitals for plates engraved before 1720 (Besler, Hoefnagel, Merian, Hollar, Monnoyer).",
+      "licence": "OFL-1.1",
+      "dir": "ebgaramond",
+      "files": [
+        { "file": "EBGaramond[wght].ttf", "style": "normal", "weight": "400 800" },
+        { "file": "EBGaramond-Italic[wght].ttf", "style": "italic", "weight": "400 800" }
+      ]
+    },
+    "im-fell": {
+      "family": "IM Fell English",
+      "role": "The Fell types (Oxford, 1670s), inked and uneven: a period roman and italic for an engraved stamp whose plate is 17th or 18th century.",
+      "licence": "OFL-1.1",
+      "dir": "imfellenglish",
+      "files": [
+        { "file": "IMFeENrm28P.ttf", "style": "normal", "weight": "400" },
+        { "file": "IMFeENit28P.ttf", "style": "italic", "weight": "400" }
+      ]
+    },
+    "im-fell-sc": {
+      "family": "IM Fell English SC",
+      "role": "Small capitals of the Fell types, for the name line and credits of an engraved stamp.",
+      "licence": "OFL-1.1",
+      "dir": "imfellenglishsc",
+      "files": [{ "file": "IMFeENsc28P.ttf", "style": "normal", "weight": "400" }]
+    },
+    "libre-caslon": {
+      "family": "Libre Caslon Text",
+      "role": "Caslon (London, 1720s to 1790s): titles and values for 18th-century plates (Ehret, de la Cour, Sayer, Miller).",
+      "licence": "OFL-1.1",
+      "dir": "librecaslontext",
+      "files": [
+        { "file": "LibreCaslonText[wght].ttf", "style": "normal", "weight": "400 700" },
+        { "file": "LibreCaslonText-Italic[wght].ttf", "style": "italic", "weight": "400 700" }
+      ]
+    },
+    "bodoni-moda": {
+      "family": "Bodoni Moda",
+      "role": "Didone with an optical-size axis (1790s to 1840s): hairline serifs for plates of Redouté's and Prévost's era, and a modern high-contrast value.",
+      "licence": "OFL-1.1",
+      "dir": "bodonimoda",
+      "files": [
+        { "file": "BodoniModa[opsz,wght].ttf", "style": "normal", "weight": "400 900" },
+        { "file": "BodoniModa-Italic[opsz,wght].ttf", "style": "italic", "weight": "400 900" }
+      ]
+    },
+    "old-standard": {
+      "family": "Old Standard TT",
+      "role": "The Victorian modern of 19th-century books and price lists (1840s to 1900s): titles, values in words, plate captions for Loudon, Van Houtte, Curtis.",
+      "licence": "OFL-1.1",
+      "dir": "oldstandardtt",
+      "files": [
+        { "file": "OldStandard-Regular.ttf", "style": "normal", "weight": "400" },
+        { "file": "OldStandard-Italic.ttf", "style": "italic", "weight": "400" },
+        { "file": "OldStandard-Bold.ttf", "style": "normal", "weight": "700" }
+      ]
+    },
+    "noto-sans-jp": {
+      "family": "Noto Sans JP",
+      "role": "Japanese gothic, to Black: the big vertical or horizontal Japanese word on bilingual pieces.",
+      "licence": "OFL-1.1",
+      "dir": "notosansjp",
+      "files": [{ "file": "NotoSansJP[wght].ttf", "style": "normal", "weight": "100 900" }]
+    },
+    "shippori-mincho": {
+      "family": "Shippori Mincho",
+      "role": "Japanese mincho for small vertical lines and seals.",
+      "licence": "OFL-1.1",
+      "dir": "shipporimincho",
+      "files": [
+        { "file": "ShipporiMincho-Regular.ttf", "style": "normal", "weight": "400" },
+        { "file": "ShipporiMincho-Bold.ttf", "style": "normal", "weight": "700" }
+      ]
+    }
+  }
+}
