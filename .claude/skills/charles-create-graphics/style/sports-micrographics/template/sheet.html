@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en" data-fonts="archivo" data-seed="7">
+<head>
+<meta charset="utf-8">
+<title>sports micrographics: the components</title>
+<link rel="stylesheet" href="/kit/lib/print.css">
+<script src="/kit/lib/print.js"></script>
+<link rel="stylesheet" href="style.css">
+<script src="style.js"></script>
+<style>
+  /* Every component once, with real data in it, so you can see what each one says before you place it.
+     Render: node <kit>/print.mjs render <dir> --html sheet.html. Never ship this sheet as a piece. */
+  :root { --mg: oklch(0.93 0.035 255); --sheet: #0d1322; }
+  .sheet { inset: 0; }
+  .cell { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+  print-orn.cap { color: oklch(0.72 0.05 255); filter: none; }   /* the sheet's own captions: marks too, so the type check reads only the heading */
+  .head { left: 58px; top: 52px; font-family: var(--mg-mono); font-stretch: 100%; font-weight: 800; font-size: 26px; letter-spacing: -0.01em; text-transform: uppercase; color: var(--mg); }
+  .sub { left: 58px; top: 88px; }
+  #grid { left: 58px; top: 132px; width: 964px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 34px 28px; align-items: start; }
+</style>
+</head>
+<body>
+<print-canvas w="1080" h="1350" ground="#0d1322" ground-texture="card">
+  <div class="head mg">Sports micrographics / components</div>
+  <print-orn class="sub cap" name="mg-lines" font="9" wdth="87.5" lines="24 PARTS, EACH DRAWN FROM THE NUMBERS YOU GIVE IT · MARTIAN MONO · ONE LINE WEIGHT"></print-orn>
+  <div id="grid">
+    <div class="cell"><print-orn name="mg-dial" size="150" value="23.4" max="60"></print-orn><print-orn class="cap" name="mg-lines" font="9" wdth="87.5" lines="MG-DIAL · A PACE CLOCK AT 23.4 S"></print-orn></div>
+    <div class="cell"><print-orn name="mg-ring" size="150" text="STROKE RATE · STROKES PER MINUTE · BUTTERFLY · " value="54" unit="SPM"></print-orn><print-orn class="cap" name="mg-lines" font="9" wdth="87.5" lines="MG-RING · 54 STROKES A MINUTE"></print-orn></div>
+    <div class="cell"><print-orn name="mg-polar" size="150" fn="pedal" mode="curve"></print-orn><print-orn class="cap" name="mg-lines" font="9" wdth="87.5" lines="MG-POLAR · TORQUE ROUND A CRANK"></print-orn></div>
+    <div class="cell"><print-orn name="mg-globe" size="150" lat="51.5504" lon="-0.0153"></print-orn><print-orn class="cap" name="mg-lines" font="9" wdth="87.5" lines="MG-GLOBE · 51.5504 N 0.0153 W"></print-orn></div>
+
+    <div class="cell"><print-orn name="mg-faces" size="46" values="24.2,27.6,28.7,29.9" labels="50|100|150|200" solid="last"></print-orn><print-orn class="cap" name="mg-lines" font="9" wdth="87.5" lines="MG-FACES · FOUR 50 M SPLITS"></print-orn></div>
+    <div class="cell"><print-orn name="mg-angle" size="150" deg="42"></print-orn><print-orn class="cap" name="mg-lines" font="9" wdth="87.5" lines="MG-ANGLE · BANKING, 42 DEGREES"></print-orn></div>
+    <div class="cell"><print-orn name="mg-dial" size="120" value="72" min="0" max="100" sweep="270" start="135" ticks="20" major="5" arc="1"></print-orn><print-orn class="cap" name="mg-lines" font="9" wdth="87.5" lines="MG-DIAL SWEEP 270 · A GAUGE"></print-orn></div>
+    <div class="cell"><print-orn name="mg-dial" size="120" value="41" max="60" solid="1" ticks="12" major="3"></print-orn><print-orn class="cap" name="mg-lines" font="9" wdth="87.5" lines="MG-DIAL SOLID"></print-orn></div>
+
+    <div class="cell"><print-orn name="mg-bars" size="74" w="210" values="24.19,27.60,28.71,29.84" min="20" max="30" hl="1" labels="50|100|150|200"></print-orn><print-orn class="cap" name="mg-lines" font="9" wdth="87.5" lines="MG-BARS · SPLITS, THE FIRST SOLID"></print-orn></div>
+    <div class="cell"><print-orn name="mg-wave" size="74" w="210" fn="fly" cycles="2" at="0.31"></print-orn><print-orn class="cap" name="mg-lines" font="9" wdth="87.5" lines="MG-WAVE FN FLY · SPEED IN A STROKE"></print-orn></div>
+    <div class="cell"><print-orn name="mg-ruler" size="16" w="210" min="0" max="50" step="1" major="10" at="15" atlabel="15 M" unit="M"></print-orn><print-orn class="cap" name="mg-lines" font="9" wdth="87.5" lines="MG-RULER · SURFACE BY 15 M"></print-orn></div>
+    <div class="cell"><print-orn name="mg-count" size="18" n="8" k="3"></print-orn><print-orn name="mg-count" size="18" n="15" k="11" shape="slash"></print-orn><print-orn class="cap" name="mg-lines" font="9" wdth="87.5" lines="MG-COUNT · 3 OF 8 LAPS · 11 OF 15"></print-orn></div>
+
+    <div class="cell"><print-orn name="mg-venue" kind="pool" w="210" lane="4" at="35"></print-orn><print-orn class="cap" name="mg-lines" font="9" wdth="87.5" lines="MG-VENUE POOL · LANE 4, 35 M"></print-orn></div>
+    <div class="cell"><print-orn name="mg-venue" kind="velodrome" w="210" from="0.1" at="0.9"></print-orn><print-orn class="cap" name="mg-lines" font="9" wdth="87.5" lines="MG-VENUE VELODROME · THE FLYING 200"></print-orn></div>
+    <div class="cell"><print-orn name="mg-venue" kind="piste" w="210" a="-1.2" b="1.6" reach="1.9"></print-orn><print-orn name="mg-venue" kind="court" w="150" at="17,3.4"></print-orn><print-orn class="cap" name="mg-lines" font="9" wdth="87.5" lines="MG-VENUE PISTE · COURT"></print-orn></div>
+    <div class="cell"><print-orn name="mg-venue" kind="track" w="210" lane="4"></print-orn><print-orn class="cap" name="mg-lines" font="9" wdth="87.5" lines="MG-VENUE TRACK · LANE 4"></print-orn></div>
+
+    <div class="cell"><print-orn name="mg-kv" w="210" font="11" head="POOL" note="WORLD AQUATICS" rows="LENGTH=50.00 M|WIDTH=25.00 M|DEPTH=3.00 M|WATER=26.0 °C" lead="dots"></print-orn><print-orn class="cap" name="mg-lines" font="9" wdth="87.5" lines="MG-KV LEAD DOTS"></print-orn></div>
+    <div class="cell"><print-orn name="mg-table" w="210" font="11" head="ÉPÉE" note="SIZE 5" rows="BLADE=90 CM|MASS=&lt; 770 G|TIP=750 G"></print-orn><print-orn class="cap" name="mg-lines" font="9" wdth="87.5" lines="MG-TABLE"></print-orn></div>
+    <div class="cell"><print-orn name="mg-phases" w="210" font="10" labels="START|UNDERWATER|BREAKOUT|STROKE|TURN" at="3" mode="list"></print-orn><print-orn class="cap" name="mg-lines" font="9" wdth="87.5" lines="MG-PHASES MODE LIST"></print-orn></div>
+    <div class="cell"><print-orn name="mg-phases" w="210" font="9" labels="GUARD|ADVANCE|LUNGE|TOUCH" at="3"></print-orn><print-orn class="cap" name="mg-lines" font="9" wdth="87.5" lines="MG-PHASES MODE LINE"></print-orn></div>
+
+    <div class="cell"><print-orn name="mg-label" font="30" wdth="100" weight="800" text="LANE 04" shape="brackets"></print-orn><print-orn name="mg-label" font="12" text="BREAKOUT" shape="pill"></print-orn><print-orn class="cap" name="mg-lines" font="9" wdth="87.5" lines="MG-LABEL BRACKETS · PILL"></print-orn></div>
+    <div class="cell"><print-orn name="mg-label" font="22" wdth="100" weight="800" text="250M" shape="cells"></print-orn><print-orn name="mg-label" font="12" text="FIXED GEAR" shape="tag"></print-orn><print-orn class="cap" name="mg-lines" font="9" wdth="87.5" lines="MG-LABEL CELLS · TAG"></print-orn></div>
+    <div class="cell"><print-orn name="mg-matrix" size="44" text="0:51.98" off="1"></print-orn><print-orn class="cap" name="mg-lines" font="9" wdth="87.5" lines="MG-MATRIX · A SCOREBOARD"></print-orn></div>
+    <div class="cell"><print-orn name="mg-lines" font="10" bold="1" lines="FLYING 200 M|200 M IN 9.73 S|= 74.0 KM/H"></print-orn><print-barcode class="mg" value="FLY-200-L4" h="26" bar="1.3"></print-barcode><print-orn class="cap" name="mg-lines" font="9" wdth="87.5" lines="MG-LINES · PRINT-BARCODE"></print-orn></div>
+
+    <div class="cell"><print-orn name="mg-reticle" size="92" w="120" tag="ID 04 / HEAD"></print-orn><print-orn class="cap" name="mg-lines" font="9" wdth="87.5" lines="MG-RETICLE"></print-orn></div>
+    <div class="cell"><print-orn name="mg-pose" size="110" w="150" points="0.56,0.12;0.52,0.32;0.82,0.33;1.0,0.31;0.40,0.60;0.64,0.68;0.68,0.98;0.20,0.76;0.02,0.98" links="0-1,1-2,2-3,1-4,4-5,5-6,4-7,7-8" solid="0,3"></print-orn><print-orn class="cap" name="mg-lines" font="9" wdth="87.5" lines="MG-POSE · A LUNGE, NINE JOINTS"></print-orn></div>
+    <div class="cell" style="flex-direction:row;align-items:center;flex-wrap:wrap"><print-orn name="mg-arrow" size="44" deg="62"></print-orn><print-orn name="mg-star" size="44" n="8"></print-orn><print-orn name="mg-plus" size="15" cols="4" rows="3" mark="3,2"></print-orn><print-orn class="cap" style="flex-basis:100%" name="mg-lines" font="9" wdth="87.5" lines="MG-ARROW · MG-STAR · MG-PLUS"></print-orn></div>
+    <div class="cell"><print-orn name="mg-hatch" size="22" w="150"></print-orn><div style="height:46px;width:150px;position:relative"><print-orn name="mg-leader" dx="46" dy="30" run="60" style="position:absolute;left:8px;top:8px"></print-orn></div><print-orn class="cap" name="mg-lines" font="9" wdth="87.5" lines="MG-HATCH · MG-LEADER"></print-orn></div>
+  </div>
+  <print-grain amount="0.06" size="1" data-step="6"></print-grain>
+</print-canvas>
+</body>
+</html>

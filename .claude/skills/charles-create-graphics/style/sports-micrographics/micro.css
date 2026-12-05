@@ -1,0 +1,42 @@
+/* Sports micrographics style, loaded by a piece after /kit/lib/print.css as style.css (micro.js rides along as
+   style.js, and fonts/ is copied beside them). The sheet is a photograph; everything on it is light ink. */
+
+/* Martian Mono (SIL OFL 1.1, fonts/OFL-MartianMono.txt): the marks' face. One variable file: weights 100 to 800,
+   widths 75 to 112.5%. Squared bowls and open counters, so a 9 px capital still holds on a grainy photograph. */
+@font-face { font-family: 'Martian Mono'; src: url('fonts/MartianMono[wdth,wght].ttf') format('truetype'); font-weight: 100 800; font-stretch: 75% 112.5%; font-display: block; }
+
+:root {
+  --mg-mono: 'Martian Mono', 'JetBrains Mono', ui-monospace, monospace;
+  --mg: oklch(0.955 0.018 95);      /* PLACEHOLDER: the marks' ink, from `photo.py ink` (the photograph's own highlight). Never #fff */
+  --m: 58px;                        /* one margin on all four sides: 5.4% of a 1080 px sheet */
+  --u: 12px;                        /* the unit the marks are spaced by: gaps are 1u inside a module, 2u or more between modules */
+}
+
+/* The photograph, full bleed, and anything cut from it that must sit over the numeral. */
+.wrap { inset: 0; }
+.wrap img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+/* Light ink on a photograph. No multiply (light ink cannot multiply), a hair of spread and the film's tooth, so a
+   vector's edge is not sharper than the picture it sits on. Never a glow. */
+.mg, print-orn[name^="mg-"], print-barcode.mg { color: var(--mg); mix-blend-mode: normal; filter: url(#mg-ink); font-family: var(--mg-mono); }
+.mg-big { color: var(--mg); mix-blend-mode: normal; filter: url(#mg-ink-big); }
+.mg-stack print-orn, .mg-row print-orn, .mg-stack print-barcode, .mg-row print-barcode { filter: none; }   /* a module is inked once, as a whole */
+
+/* A module: marks stacked on ONE measure, 1u apart. Give it a width; every part inside is made to that width. */
+.mg-stack { display: flex; flex-direction: column; align-items: flex-start; gap: var(--u); color: var(--mg); filter: url(#mg-ink); }
+.mg-stack.end { align-items: flex-end; }
+.mg-row { display: flex; flex-direction: row; align-items: flex-end; gap: var(--u); color: var(--mg); filter: url(#mg-ink); }
+.mg-row.top { align-items: flex-start; }
+.mg-row.mid { align-items: center; }
+.mg-row.between { justify-content: space-between; }
+.mg-stack .mg-row, .mg-row .mg-stack { filter: none; }
+.mg-rule { display: block; height: 0; align-self: stretch; border-top: 1.25px solid currentColor; }
+.mg-rule.heavy { border-top-width: 3px; }
+
+/* The numeral: Archivo, sized and placed by its ink (micro.js). One cut a piece: .x compressed, .w wide, or neither. */
+.numeral { font-family: var(--grot); font-weight: 800; font-stretch: 100%; line-height: 1; white-space: nowrap; color: var(--mg); font-variant-numeric: lining-nums; mix-blend-mode: normal; filter: url(#mg-ink-big); }
+.numeral.x { font-stretch: 62%; font-weight: 900; }
+.numeral.w { font-stretch: 125%; font-weight: 900; }
+.numeral::before { content: attr(data-text); position: absolute; left: var(--nx, 0); top: var(--ny, 0); white-space: pre; }
+/* What the numeral counts, set beside its top or its foot: the only set type on the sheet besides the numeral. */
+.unit { font-family: var(--mg-mono); font-stretch: 87.5%; font-weight: 800; text-transform: uppercase; line-height: 1; white-space: nowrap; color: var(--mg); filter: url(#mg-ink); }

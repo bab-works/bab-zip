@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en" data-fonts="archivo" data-seed="7">
+<head>
+<meta charset="utf-8">
+<title>sports micrographics poster</title>
+<link rel="stylesheet" href="/kit/lib/print.css">
+<script src="/kit/lib/print.js"></script>
+<link rel="stylesheet" href="style.css">
+<script src="style.js"></script>
+<style>
+  /* SPORTS MICROGRAPHICS: a sports photograph on a slow shutter, one colour, one numeral, light marks in tight blocks.
+     1080 x 1350 CSS px (4:5, renders at 2160 x 2700). A box of parts, not a layout: every position below is a
+     PLACEHOLDER. The numeral and the modules go where `photo.py clear` finds calm, dark ground
+     (sports-micrographics.md, step 7); delete every part the sport's record does not fill.
+     Steps (render --steps): 0 the plain frame, 1 the strong angle, 2 the slow shutter, 3 the colour, 4 the numeral,
+     5 the marks, 6 the grain. */
+  :root {
+    --mg: oklch(0.955 0.018 95);   /* PLACEHOLDER: from `photo.py ink pic/graded.jpg` */
+    --m: 58px;                     /* one margin, all four sides */
+    --u: 12px;                     /* the gap inside a module; 2u or more between modules */
+  }
+  #num  { left: var(--m); top: var(--m); }                    /* the numeral's INK sits on the margin */
+  #unit { left: var(--m); top: 400px; font-size: 21px; }       /* what it counts: 1.5% cap height or more */
+  #col  { right: var(--m); top: var(--m); width: 250px; }      /* a module: 22 to 26% of the sheet's width */
+  #foot { left: var(--m); right: var(--m); bottom: var(--m); } /* a strip of modules along the foot */
+</style>
+</head>
+<body>
+<print-canvas w="1080" h="1350" ground="#0d0e10" ground-texture="flat">
+  <!-- the photograph's states, each exactly over the last (photo.py makes 2 and 3 from 1). A piece that is not built
+       in steps keeps only pic/graded.jpg. -->
+  <!-- <div class="wrap"><img src="pic/plain.jpg" alt=""></div> -->
+  <!-- <div class="wrap" data-step="1"><img src="pic/sharp.jpg" alt=""></div> -->
+  <!-- <div class="wrap" data-step="2"><img src="pic/blur.jpg" alt=""></div> -->
+  <div class="wrap" data-step="3"><img src="pic/graded.jpg" alt=""></div>
+
+  <!-- 5 the numeral: the one number of step 1, in ONE cut (.x compressed, .w wide, or neither), sized by its ink.
+       data-ink-h = the height of the figures in px: 20 to 30% of the sheet's height, more for a single figure. -->
+  <div id="num" class="numeral x" data-text="00" data-ink-h="320" data-step="5" data-layer="numeral"></div>
+  <div id="unit" class="unit" data-step="5" data-layer="numeral">What it counts</div>
+  <!-- to stand the athlete in front of the numeral: `photo.py cut pic/graded.jpg --matte pic/matte.png --out pic/subject.png`
+       with the blur's numbers, then: <div class="wrap" data-step="5"><img src="pic/subject.png" alt=""></div> -->
+
+  <!-- 4 the marks. A module is a stack on ONE measure: every part inside is made to the module's width.
+       Every attribute is a number from notes.md. -->
+  <div id="col" class="mg-stack" data-step="4" data-layer="m1">
+    <print-orn name="mg-kv" w="250" font="11.5" head="THE VENUE" rows="KEY=VALUE|KEY=VALUE|KEY=VALUE" lead="dots"></print-orn>
+    <print-orn name="mg-venue" kind="pool" w="250" lane="4" at="35"></print-orn>
+  </div>
+  <div id="foot" class="mg-row between" data-step="4" data-layer="m2">
+    <div class="mg-row mid">
+      <print-orn name="mg-globe" size="84" lat="0" lon="0"></print-orn>
+      <print-orn name="mg-lines" font="11.5" bold="1" lines="00.0000° N|00.0000° E|THE PLACE"></print-orn>
+    </div>
+    <print-barcode class="mg" value="A-REAL-CODE" h="44" bar="1.5"></print-barcode>
+  </div>
+
+  <print-grain amount="0.07" size="1.1" data-layer="grain"></print-grain>   <!-- no step: every state carries the grain -->
+</print-canvas>
+</body>
+</html>
