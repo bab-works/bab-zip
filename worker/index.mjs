@@ -151,6 +151,12 @@ async function bookSearch(env, query) {
 // 단축어가 「승인」(또는 「취소」) 문자를 그대로 보내면 해석해서 sms_inbox에 저장. 시트(Apps Script)가 smsPull로 가져가 거래 탭에 씀
 // 단축어 열쇠: 열쇠 자체는 저장소에 두지 않고 SHA-256만 둠 (긴 무작위 값이라 거꾸로 알아낼 수 없음). 바꾸려면 새 열쇠의 해시로 교체
 const SMS_HOOK_SHA = "354b2bde9f3adf6a418e5bfce9ee0199a4e0aa9e0e66a65a560123bc668c043f";
+// 결제 문구를 걷어 낸 나머지 말 = 가맹점. 「[현대카드] 홍*동님 11/08 샘플 / 클리닉 사용 2,750,000원 취소처리」 → 「샘플 클리닉」
+// 이름이 두 줄로 끊겨 오는 취소·자동납부 문자에서 한 줄만 보면 가맹점을 못 찾기 때문
+const SMS_NOISE = [/\[[^\]]*\]/g, /\S*\*\S*/g, /(?:^|\s)(?:KB)?(?:현대|롯데|국민)\s*(?:카드|M|네이버|체크)\d*/g,
+  /\d{1,2}\/\d{1,2}(?:\s+\d{1,2}:\d{2})?/g, /누적\s*[\d,]+원/g, /[\d,]+\s*원/g, /\d{1,2}\s*개월/g,
+  /자동납부|해외승인|승인|취소\s*(?:처리|완료)?|일시불|할부|되었습니다|사용\s*금액|사용/g];
+const cleanMerchant = (text) => SMS_NOISE.reduce((s, r) => s.replace(r, " "), text).replace(/\s+/g, " ").trim();
 // 카드사별 문자 모양 (롯데·현대·국민). 이름·카드번호는 쓰지 않고 날짜·시간·금액·가맹점·할부·취소만 뽑음
 export function parseSms(text, now = new Date()) {
   const lines = String(text || "").split(/\r?\n/).map((l) => l.replace(/\s+/g, " ").trim())
@@ -165,16 +171,18 @@ export function parseSms(text, now = new Date()) {
   const amount = won ? Number(won[1].replace(/,/g, "")) : 0;
   if (!fx && !(amount > 0)) return null;
   const inst = Number((noTotal.match(/(\d{1,2})개월/) || [])[1] || 0);
-  const kst = new Date(now.getTime() + 9 * 3600e3), dt = t.match(/(\d{1,2})\/(\d{1,2})\s+(\d{1,2}):(\d{2})/);
+  // 날짜+시각, 취소 문자처럼 날짜만, 둘 다 없으면 오늘
+  const kst = new Date(now.getTime() + 9 * 3600e3), dt = t.match(/(\d{1,2})\/(\d{1,2})\s+(\d{1,2}):(\d{2})/)
+    || t.match(/(?:^|\s)(0?[1-9]|1[0-2])\/(0?[1-9]|[12]\d|3[01])(?=\s|$)/);
   let year = kst.getUTCFullYear(), month = dt ? +dt[1] : kst.getUTCMonth() + 1, day = dt ? +dt[2] : kst.getUTCDate();
   if (month > kst.getUTCMonth() + 2) year--; // 12월 결제 문자를 1월에 받은 경우
   const pad = (n) => String(n).padStart(2, "0");
-  const date = `${year}-${pad(month)}-${pad(day)}`, time = dt ? `${pad(dt[3])}:${dt[4]}` : `${pad(kst.getUTCHours())}:${pad(kst.getUTCMinutes())}`;
-  // 가맹점: 현대·국민은 날짜 줄 다음 줄, 롯데는 첫 줄, 자동납부는 금액이 있는 줄에서 금액을 뺀 것
+  const date = `${year}-${pad(month)}-${pad(day)}`, time = dt?.[3] ? `${pad(dt[3])}:${dt[4]}` : `${pad(kst.getUTCHours())}:${pad(kst.getUTCMinutes())}`;
+  // 가맹점: 현대·국민은 날짜 줄 다음 줄, 롯데는 첫 줄, 자동납부·취소는 결제 문구를 뺀 나머지 말 (두 줄로 끊긴 이름도 이어 붙임)
   const at = lines.findIndex((l) => /\d{1,2}\/\d{1,2}\s+\d{1,2}:\d{2}/.test(l)), next = lines[at + 1] || "";
   let merchant = at >= 0 && next && !/^누적/.test(next) ? next
     : card === "롯데" ? lines[0]
-    : (lines.find((l) => /[\d,]+원/.test(l) && !/^누적/.test(l) && !/승인|취소/.test(l)) || "").replace(/\s*[\d,]+원.*$/, "");
+    : cleanMerchant(t);
   merchant = merchant.replace(/^\[[^\]]*\]\s*/, "").replace(/\s*(?:승인\s*)?취소\s*(?:처리|완료|승인)?\s*$/, "").trim().slice(0, 60); // 「가맹점 취소처리」 → 가맹점 (원래 결제와 이름이 같아야 짝지음)
   return { card, type: cancel ? "환불" : "지출", amount: fx ? 0 : amount, currency: fx ? fx[1] : "", foreign: fx ? Number(fx[2].replace(/,/g, "")) : 0,
     inst: inst >= 2 ? inst : 0, date, time, merchant: merchant || `${card}카드` };
