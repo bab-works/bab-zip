@@ -251,8 +251,6 @@
   /* 아래 바들은 가운데 앱 폭(560px) 안에만: --edge = 화면이 넓을 때 양옆 빈 공간 */
   :root { --edge:max(0px, calc(50vw - 280px)); }
   nav { position:fixed; left:calc(var(--edge) + 12px); right:calc(var(--edge) + 84px); bottom:max(8px, calc(env(safe-area-inset-bottom) - 12px)); display:flex; border-radius:999px; padding:5px; z-index:5; }
-  .woong-tabbar { position:absolute; left:0; bottom:100%; width:40px; height:47px; z-index:2; pointer-events:none; background:url("assets/woong-tabbar.png") 0 0 / 400px 47px no-repeat; transform-origin:50% 96%; }
-  @media (prefers-reduced-motion:reduce) { .woong-tabbar { display:none; } }
   nav button { flex:1; background:none; color:var(--muted); font-size:0.706rem; display:flex; flex-direction:column; align-items:center; gap:1px; padding:6px 0; }
   nav { box-shadow:0 4px 20px rgba(0,0,0,.08); right:calc(var(--edge) + 84px); }
   /* 하단 검색 (키보드가 올라오면 --kb만큼 같이 올라감) */
@@ -1310,7 +1308,7 @@
   <button type="button" data-add="manual"><svg class="i" aria-hidden="true"><use href="#i-pen"/></svg>직접 입력</button>
 </div>
 <button id="fab" aria-label="거래 추가" aria-expanded="false"><svg class="i"><use href="#i-plus"/></svg></button>
-<nav id="moneyNav" aria-label="화면 이동">
+<nav aria-label="화면 이동">
   <button data-view="home" aria-current="page"><svg class="i"><use href="#i-home"/></svg>홈</button>
   <button data-view="cal"><svg class="i"><use href="#i-cal"/></svg>달력</button>
   <button data-view="list"><svg class="i"><use href="#i-list"/></svg>내역</button>
@@ -1725,6 +1723,5 @@
 <div id="syncPop" role="status" aria-live="polite"></div>
 <script src="notices.js"></script>
 <script src="app.js"></script>
-<script src="woong-tabbar.js"></script>
 </body>
 </html>
