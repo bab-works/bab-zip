@@ -11,7 +11,7 @@ const root = new URL("../worker/", import.meta.url);
 const bridge = randomUUID(),
   first = randomUUID(),
   password = "한글" + randomUUID();
-const mails = [], sheetPosts = []; // 가짜 메일 서버·가짜 시트가 받은 것
+const mails = [], sheetPosts = [], digging = []; // 가짜 메일 서버·가짜 시트·가짜 디깅이 받은 것
 const mf = new Miniflare({
   modules: true,
   script: await readFile(new URL("index.mjs", root), "utf8"),
@@ -34,6 +34,12 @@ const mf = new Miniflare({
       return Response.json({ id: "mail-" + mails.length });
     }
     if (url.origin === "https://script.google.com") { const o = JSON.parse(await request.text()); sheetPosts.push(o); return Response.json({ ok: true, token: "so.from-sheet", name: "테스트주인" }); }
+    if (url.origin === "https://digging-me.vercel.app") { // 결제 문자 복제 대상
+      assert.equal(url.pathname, "/api/sms");
+      assert.equal(request.headers.get("Authorization"), "Bearer sms-" + first);
+      digging.push(JSON.parse(await request.text()).text);
+      return Response.json({ ok: true, saved: true });
+    }
     if (url.origin === "https://api.frankfurter.app") {
       assert.equal(url.searchParams.get("to"), "KRW");
       return Response.json({ rates: { KRW: url.searchParams.get("from") === "USD" ? 1400 : 9.5 } });
@@ -238,6 +244,9 @@ try {
   assert.deepEqual((await call({ action: "smsPull" }, bridge)).items.map((x) => x.id), [pulled[1].id], "done ones are not pulled again");
   assert.deepEqual(await db.prepare("SELECT text, parsed FROM sms_inbox WHERE id=?").bind(pulled[0].id).first(), { text: "", parsed: "{}" }, "written messages are wiped from the server");
   assert.equal((await hook(sms1)).duplicate, true, "still deduped after wiping");
+  // 하트가 받은 결제 문자는 디깅에도 그대로 복제 (열쇠·본문 그대로, 늦지 않게)
+  await new Promise((r) => setTimeout(r, 200));
+  assert.deepEqual(digging, [sms1, sms1, sms1, sms2, sms1], "card messages are mirrored to digging");
   for (const t of [a.tok, undefined]) assert.equal((await request({ action: "smsAck", done: [], failed: [] }, t)).ok, false, "friends cannot touch the inbox");
   // 슬라이딩: 쓸 때마다 마지막 사용 + 30일 (기록은 하루 한 번), 30일 넘게 안 쓰면 끝
   const sec = () => Math.floor(Date.now() / 1000), H = (t) => createHash("sha256").update(t).digest("hex");

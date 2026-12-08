@@ -151,6 +151,21 @@ async function bookSearch(env, query) {
 // 단축어가 「승인」(또는 「취소」) 문자를 그대로 보내면 해석해서 sms_inbox에 저장. 시트(Apps Script)가 smsPull로 가져가 거래 탭에 씀
 // 단축어 열쇠: 열쇠 자체는 저장소에 두지 않고 SHA-256만 둠 (긴 무작위 값이라 거꾸로 알아낼 수 없음). 바꾸려면 새 열쇠의 해시로 교체
 const SMS_HOOK_SHA = "354b2bde9f3adf6a418e5bfce9ee0199a4e0aa9e0e66a65a560123bc668c043f";
+// 디깅(digging-me.vercel.app)에도 같은 결제 문자를 바로 복제합니다 (1초 안쪽).
+// 단축어 열쇠(Authorization)를 그대로 넘겨 디깅이 같은 해시로 확인하고, 주소가 바뀌면 env.DIGGING_SMS_URL 로 덮어씁니다.
+const DIGGING_SMS_URL = "https://digging-me.vercel.app/api/sms";
+function mirrorToDigging(env, text, authorization, ctx) {
+  const target = env.DIGGING_SMS_URL === "" ? "" : env.DIGGING_SMS_URL || DIGGING_SMS_URL;
+  if (!target) return null;
+  const task = fetch(target, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...(authorization ? { Authorization: authorization } : {}) },
+    body: JSON.stringify({ text }),
+    signal: AbortSignal.timeout(8000),
+  }).then((r) => r.text()).catch(() => null);
+  if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(task); // 하트 응답을 기다리게 하지 않습니다
+  return task;
+}
 // 결제 문구를 걷어 낸 나머지 말 = 가맹점. 「[현대카드] 홍*동님 11/08 샘플 / 클리닉 사용 2,750,000원 취소처리」 → 「샘플 클리닉」
 // 이름이 두 줄로 끊겨 오는 취소·자동납부 문자에서 한 줄만 보면 가맹점을 못 찾기 때문
 const SMS_NOISE = [/\[[^\]]*\]/g, /\S*\*\S*/g, /(?:^|\s)(?:KB)?(?:현대|롯데|국민)\s*(?:카드|M|네이버|체크)\d*/g,
@@ -194,7 +209,7 @@ async function toKrw(p) {
   const rate = r?.ok ? (await r.json())?.rates?.KRW : 0;
   return rate ? { ...p, amount: Math.round(p.foreign * rate), rate } : p;
 }
-async function smsHook(env, request) {
+async function smsHook(env, request, ctx) {
   const key = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/, "");
   check(key && (await sha256hex(key)) === (env.SMS_HOOK_SHA || SMS_HOOK_SHA), "열쇠가 맞지 않아요"); // 테스트는 env로 바꿔 끼움
   const b = await request.json(), text = clip(b?.text, 2000);
@@ -204,6 +219,7 @@ async function smsHook(env, request) {
   const parsed = await toKrw(p);
   const r = await env.DB.prepare("INSERT OR IGNORE INTO sms_inbox (id, received, text, parsed) VALUES (?, ?, ?, ?)")
     .bind(id, Math.floor(Date.now() / 1000), text, JSON.stringify(parsed)).run();
+  mirrorToDigging(env, text, request.headers.get("Authorization") || "", ctx);
   const m = await metaAll(env);
   if (m.active) await smsToLedger(env, m); // 가계부가 D1으로 옮겨졌으면 바로 거래로
   return { saved: r.meta.changes > 0, duplicate: r.meta.changes === 0, id,
@@ -1132,7 +1148,7 @@ const APP_ORIGINS = ["https://bab-works.github.io", "https://app.habit-tracker.p
 // Vercel 미리보기(브랜치·PR마다 생기는 주소). 로그인은 그 주소에서 따로 해야 함
 const PREVIEW_ORIGIN = /^https:\/\/bab-zip-[a-z0-9-]+-bab-works\.vercel\.app$/;
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const origin = request.headers.get("Origin");
     const headers = {
       "Cache-Control": "no-store",
@@ -1156,7 +1172,7 @@ export default {
         return new Response(new Uint8Array(r.data), { headers: { "Content-Type": r.type, "Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'", "Cross-Origin-Resource-Policy": "cross-origin" } });
       }
       if (url.pathname === "/hook/sms" && request.method === "POST")
-        return Response.json({ ok: true, ...(await smsHook(env, request)) }, { headers });
+        return Response.json({ ok: true, ...(await smsHook(env, request, ctx)) }, { headers });
       check(url.pathname === "/" && ["GET", "POST"].includes(request.method));
       const b =
         request.method === "POST"
