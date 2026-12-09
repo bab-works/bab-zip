@@ -1305,6 +1305,7 @@ function openPrefs() {
   document.querySelectorAll('#prefs .owner-only').forEach(el => { el.hidden = isFriend() || !cfg.token; });
   $('#prefs .name-edit').hidden = !cfg.token; // 게스트도 이름(아이디)을 바꿀 수 있음
   $('#prefEmail').hidden = !cfg.token || !me.role;
+  $('#prefHeartExport').hidden = !cfg.token || !me.role;
   $('#prefEmailVal').textContent = me.email ? `${me.email}${me.emailOk ? '' : ' · 확인 전'}` : '등록 안 함';
   renderFriends(); if (stale('me')) loadMe();
   if (!$('#prefs').open) $('#prefs').showModal();
@@ -1326,6 +1327,32 @@ $('#frGo').addEventListener('click', () => {
   };
   if (calm()) return go();
   $('#v-friends').classList.add('fold'); setTimeout(go, 190);
+});
+$('#prefHeartExport').addEventListener('click', async event => {
+  const button = event.currentTarget, message = $('#prefHeartExportMsg');
+  if (button.disabled || !cfg.token || !me.role) return;
+  const session = cfg.token;
+  button.disabled = true;
+  message.textContent = '내 취미 기록을 준비하고 있어요…';
+  try {
+    const q = '&what=lists&fresh=1';
+    // Reuse Heart's existing authorization in a POST body; never fall back to a credential in a URL.
+    const data = await call(null, q, directFriendUrl(null, q), 'post');
+    if (session !== cfg.token || !me.role) return;
+    const { downloadHeartHobbies } = await import('./heart-export.js');
+    if (session !== cfg.token || !me.role) return;
+    const result = downloadHeartHobbies(data.lists);
+    message.textContent = ({
+      downloaded: '파일 다운로드를 시작했어요. 디깅 마이에서 이 파일을 선택해 주세요.',
+      empty: '내 계정에 내려받을 취미 기록이 없어요.',
+      too_large: '파일로 옮길 수 있는 2,000건·2MB를 넘었어요. 기록은 바뀌지 않았어요.',
+      unavailable: '취미 기록을 준비할 수 없어요. 잠시 뒤 다시 시도해 주세요.',
+    })[result];
+  } catch {
+    message.textContent = '취미 기록을 불러오지 못했어요. 로그인 상태와 연결을 확인해 주세요.';
+  } finally {
+    button.disabled = false;
+  }
 });
 $('#prefAdv').addEventListener('click', () => { $('#prefs').close(); openConn(); });
 // 테마·아이콘은 「테마 변경」에 들어가서
