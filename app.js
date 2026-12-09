@@ -1,5 +1,5 @@
 const $ = s => document.querySelector(s);
-const APP_VERSION = 'gagyebu-v133'; // sw.js의 CACHE와 같아야 함 (tests/version.js가 확인)
+const APP_VERSION = 'gagyebu-v134'; // sw.js의 CACHE와 같아야 함 (tests/version.js가 확인)
 // 터치로 연 창의 자동 포커스와 키보드로 이동한 위치를 구분한다.
 document.addEventListener('pointerdown', () => {
   document.documentElement.classList.add('pointer-focus');
@@ -3640,6 +3640,22 @@ $('#rcSave').addEventListener('click', async () => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 });
 $('#rcClose').addEventListener('click', () => $('#recap').close());
+// 기존 하트 동작이나 계정과 무관한, 이 브라우저의 디깅 소개 닫기 상태만 보관합니다.
+{
+  const invite = $('#diggingInvite');
+  if (invite) {
+    const key = 'heart:digging-invite:dismissed:v1';
+    const dismiss = () => {
+      invite.hidden = true;
+      try { localStorage.setItem(key, '1'); } catch {}
+    };
+    let dismissed = false;
+    try { dismissed = localStorage.getItem(key) === '1'; } catch {}
+    invite.hidden = dismissed;
+    $('#diggingInviteLater').addEventListener('click', () => { dismiss(); $('#menuBtn').focus({ preventScroll: true }); });
+    $('#diggingInviteOpen').addEventListener('click', dismiss);
+  }
+}
 $('#recapBanner').addEventListener('click', openRecap);
 { const t = localISO(); $('#recapBanner').hidden = !(t.slice(5, 7) === '12' || (t.slice(5, 7) === '01' && +t.slice(8, 10) <= 15)); }
 // 앱 아이콘 길게 누르기 메뉴(안드로이드)가 여는 주소: ?add=1 · ?view=cal · ?sec=book&add=1
