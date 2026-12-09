@@ -1305,7 +1305,6 @@ function openPrefs() {
   document.querySelectorAll('#prefs .owner-only').forEach(el => { el.hidden = isFriend() || !cfg.token; });
   $('#prefs .name-edit').hidden = !cfg.token; // 게스트도 이름(아이디)을 바꿀 수 있음
   $('#prefEmail').hidden = !cfg.token || !me.role;
-  $('#prefHeartExport').hidden = !cfg.token || !me.role;
   $('#prefEmailVal').textContent = me.email ? `${me.email}${me.emailOk ? '' : ' · 확인 전'}` : '등록 안 함';
   renderFriends(); if (stale('me')) loadMe();
   if (!$('#prefs').open) $('#prefs').showModal();
@@ -1327,32 +1326,6 @@ $('#frGo').addEventListener('click', () => {
   };
   if (calm()) return go();
   $('#v-friends').classList.add('fold'); setTimeout(go, 190);
-});
-$('#prefHeartExport').addEventListener('click', async event => {
-  const button = event.currentTarget, message = $('#prefHeartExportMsg');
-  if (button.disabled || !cfg.token || !me.role) return;
-  const session = cfg.token;
-  button.disabled = true;
-  message.textContent = '내 취미 기록을 준비하고 있어요…';
-  try {
-    const q = '&what=lists&fresh=1';
-    // Reuse Heart's existing authorization in a POST body; never fall back to a credential in a URL.
-    const data = await call(null, q, directFriendUrl(null, q), 'post');
-    if (session !== cfg.token || !me.role) return;
-    const { downloadHeartHobbies } = await import('./heart-export.js');
-    if (session !== cfg.token || !me.role) return;
-    const result = downloadHeartHobbies(data.lists);
-    message.textContent = ({
-      downloaded: '파일 다운로드를 시작했어요. 디깅 마이에서 이 파일을 선택해 주세요.',
-      empty: '내 계정에 내려받을 취미 기록이 없어요.',
-      too_large: '파일로 옮길 수 있는 2,000건·2MB를 넘었어요. 기록은 바뀌지 않았어요.',
-      unavailable: '취미 기록을 준비할 수 없어요. 잠시 뒤 다시 시도해 주세요.',
-    })[result];
-  } catch {
-    message.textContent = '취미 기록을 불러오지 못했어요. 로그인 상태와 연결을 확인해 주세요.';
-  } finally {
-    button.disabled = false;
-  }
 });
 $('#prefAdv').addEventListener('click', () => { $('#prefs').close(); openConn(); });
 // 테마·아이콘은 「테마 변경」에 들어가서
@@ -3692,6 +3665,27 @@ if (['home', 'cal', 'list', 'rec'].includes(qp.get('view'))) show(qp.get('view')
 if (qp.has('recap')) setTimeout(openRecap, 300);
 if (qp.has('add') && sec !== 'habit') setTimeout(() => (sec === 'money' ? openEntry(null, localISO().slice(0, 10)) : openItem()), 250);
 if (location.search) history.replaceState(null, '', location.pathname + location.hash);
+// 디깅에서 연 전용 창만 연결을 받을 수 있습니다. 토큰·시트 주소는 하트 밖으로 보내지 않습니다.
+if (/^#digging_connect=[a-f0-9]{32}$/.test(location.hash) && window.opener) {
+  import('./heart-link.js').then(({ setupHeartLink }) => setupHeartLink({
+    canConsent: () => !!cfg.token && me.token === cfg.token && ['owner', 'friend'].includes(me.role) &&
+      !$('#login').open && !$('#lock').open && $('#hello').hidden,
+    readOwnLists: async () => {
+      const token = cfg.token, url = cfg.url, role = me.role;
+      const sameAccount = () => token && token === cfg.token && url === cfg.url &&
+        me.token === token && role === me.role && !$('#login').open && !$('#lock').open;
+      if (!['owner', 'friend'].includes(role) || !sameAccount()) throw new Error('unavailable');
+      const verifyQuery = '&what=me';
+      const identity = await call(null, verifyQuery, directFriendUrl(null, verifyQuery), 'post');
+      if (!sameAccount() || identity.role !== role) throw new Error('unavailable');
+      const ownQuery = '&what=lists&fresh=1';
+      const response = await call(null, ownQuery, directFriendUrl(null, ownQuery), 'post');
+      if (!sameAccount()) throw new Error('unavailable');
+      return response.lists;
+    },
+  })).catch(() => {});
+}
+
 // 새 버전 확인: 화면에 돌아올 때마다 배포된 sw.js의 버전을 직접 받아 지금 화면의 버전과 비교
 // 다르면 입력 중이 아닐 땐 바로 새로고침, 입력 창이 열려 있으면 「새 버전이 있어요」 안내
 // 서비스 워커가 있으면 새 워커가 새 파일을 다 받고 넘겨받을 때(controllerchange) 한 번만 새로고침

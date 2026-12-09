@@ -1548,8 +1548,7 @@
   </div>
   <p class="set-label">고급</p>
   <div class="set-group">
-    <button type="button" class="set-row set-link" id="prefHeartExport" hidden><span>내 취미 기록 내려받기</span><span class="chev" aria-hidden="true">›</span></button>
-    <p id="prefHeartExportMsg" class="hint" role="status"></p>
+    <a class="set-row set-link" id="prefHeartLink" href="https://digging-me.vercel.app/import/heart" target="_blank" rel="noopener noreferrer" style="text-decoration:none;color:inherit"><span>디깅으로 연결</span><span class="chev" aria-hidden="true">›</span></a>
   </div>
   <div class="set-group"><button type="button" class="set-row set-link" id="prefAdv"><span>다른 시트에 연결</span><span class="chev" aria-hidden="true">›</span></button></div>
   <div class="row sheet-foot" style="justify-content:flex-end;margin-top:14px"><button type="button" id="prefsClose">닫기</button></div>
@@ -1737,6 +1736,16 @@
   <div class="row" style="justify-content:flex-end; margin-top:14px">
     <button type="button" id="pendClose">닫기</button>
     <button type="button" id="pendRetry" class="primary">다시 보내기</button>
+  </div>
+</dialog>
+<dialog id="heartDiggingConsent" class="ask" aria-labelledby="heartDiggingTitle" aria-describedby="heartDiggingDescription">
+  <h2 id="heartDiggingTitle">디깅으로 한 번 가져오기</h2>
+  <p id="heartDiggingDescription">이 하트 계정의 취미·위시 기록을 지금 로그인한 디깅 계정에 한 번 보냅니다. 하트 원본은 바뀌지 않아요.</p>
+  <p class="hint">가계부·일기·습관·친구 목록과 로그인 정보는 보내지 않아요.</p>
+  <p id="heartDiggingMsg" class="hint" role="status"></p>
+  <div class="ask-btns">
+    <button type="button" id="heartDiggingCancel" autofocus>취소</button>
+    <button type="button" class="primary" id="heartDiggingAllow">한 번 가져오기</button>
   </div>
 </dialog>
 <div id="toast" role="alert"></div>
