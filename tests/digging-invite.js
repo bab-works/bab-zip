@@ -46,6 +46,11 @@ async function run() {
       await notice.waitFor();
       assert.equal(page.url(), origin + '/');
       assert.match(await notice.textContent(), /기존 기록이 자동으로 옮겨지지는 않아요/);
+      // Unrelated sticky bars must retain their normal geometry while the notice is still unread.
+      await page.evaluate(() => setSection('escape'));
+      await notice.waitFor({ state: 'hidden' });
+      await page.evaluate(() => setSection('home'));
+      await notice.waitFor();
       const open = notice.getByRole('link', { name: '디깅 열기' });
       const later = notice.getByRole('button', { name: '나중에' });
       for (const target of [open, later]) assert((await target.boundingBox()).height >= 44);
