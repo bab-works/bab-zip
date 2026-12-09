@@ -1,5 +1,5 @@
 const $ = s => document.querySelector(s);
-const APP_VERSION = 'gagyebu-v133'; // sw.js의 CACHE와 같아야 함 (tests/version.js가 확인)
+const APP_VERSION = 'gagyebu-v134'; // sw.js의 CACHE와 같아야 함 (tests/version.js가 확인)
 // 터치로 연 창의 자동 포커스와 키보드로 이동한 위치를 구분한다.
 document.addEventListener('pointerdown', () => {
   document.documentElement.classList.add('pointer-focus');
@@ -3640,6 +3640,22 @@ $('#rcSave').addEventListener('click', async () => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 });
 $('#rcClose').addEventListener('click', () => $('#recap').close());
+// 기존 하트 동작이나 계정과 무관한, 이 브라우저의 디깅 소개 닫기 상태만 보관합니다.
+{
+  const invite = $('#diggingInvite');
+  if (invite) {
+    const key = 'heart:digging-invite:dismissed:v1';
+    const dismiss = () => {
+      invite.hidden = true;
+      try { localStorage.setItem(key, '1'); } catch {}
+    };
+    let dismissed = false;
+    try { dismissed = localStorage.getItem(key) === '1'; } catch {}
+    invite.hidden = dismissed;
+    $('#diggingInviteLater').addEventListener('click', () => { dismiss(); $('#menuBtn').focus({ preventScroll: true }); });
+    $('#diggingInviteOpen').addEventListener('click', dismiss);
+  }
+}
 $('#recapBanner').addEventListener('click', openRecap);
 { const t = localISO(); $('#recapBanner').hidden = !(t.slice(5, 7) === '12' || (t.slice(5, 7) === '01' && +t.slice(8, 10) <= 15)); }
 // 앱 아이콘 길게 누르기 메뉴(안드로이드)가 여는 주소: ?add=1 · ?view=cal · ?sec=book&add=1
@@ -3649,6 +3665,27 @@ if (['home', 'cal', 'list', 'rec'].includes(qp.get('view'))) show(qp.get('view')
 if (qp.has('recap')) setTimeout(openRecap, 300);
 if (qp.has('add') && sec !== 'habit') setTimeout(() => (sec === 'money' ? openEntry(null, localISO().slice(0, 10)) : openItem()), 250);
 if (location.search) history.replaceState(null, '', location.pathname + location.hash);
+// 디깅에서 연 전용 창만 연결을 받을 수 있습니다. 토큰·시트 주소는 하트 밖으로 보내지 않습니다.
+if (/^#digging_connect=[a-f0-9]{32}$/.test(location.hash) && window.opener) {
+  import('./heart-link.js').then(({ setupHeartLink }) => setupHeartLink({
+    canConsent: () => !!cfg.token && me.token === cfg.token && ['owner', 'friend'].includes(me.role) &&
+      !$('#login').open && !$('#lock').open && $('#hello').hidden,
+    readOwnLists: async () => {
+      const token = cfg.token, url = cfg.url, role = me.role;
+      const sameAccount = () => token && token === cfg.token && url === cfg.url &&
+        me.token === token && role === me.role && !$('#login').open && !$('#lock').open;
+      if (!['owner', 'friend'].includes(role) || !sameAccount()) throw new Error('unavailable');
+      const verifyQuery = '&what=me';
+      const identity = await call(null, verifyQuery, directFriendUrl(null, verifyQuery), 'post');
+      if (!sameAccount() || identity.role !== role) throw new Error('unavailable');
+      const ownQuery = '&what=lists&fresh=1';
+      const response = await call(null, ownQuery, directFriendUrl(null, ownQuery), 'post');
+      if (!sameAccount()) throw new Error('unavailable');
+      return response.lists;
+    },
+  })).catch(() => {});
+}
+
 // 새 버전 확인: 화면에 돌아올 때마다 배포된 sw.js의 버전을 직접 받아 지금 화면의 버전과 비교
 // 다르면 입력 중이 아닐 땐 바로 새로고침, 입력 창이 열려 있으면 「새 버전이 있어요」 안내
 // 서비스 워커가 있으면 새 워커가 새 파일을 다 받고 넘겨받을 때(controllerchange) 한 번만 새로고침
